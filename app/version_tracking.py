@@ -209,3 +209,35 @@ def build_trend_data(
             "department_counts": last.get("department_counts") or {},
         }
     return trend
+
+
+def collect_and_save(
+    client: Any,
+    cfg: dict[str, Any],
+    version: str,
+    storage_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """采集一个版本的今日快照并落盘。client 需提供 get_issues_by_raw_jql。"""
+    vt_cfg = cfg.get("version_tracking") or {}
+    targets = vt_cfg.get("target_versions") or []
+    if version not in targets:
+        raise ValueError(f"Version not in version_tracking.target_versions: {version}")
+    jql = build_version_jql(vt_cfg.get("project") or "ZWCAD", version)
+    fields = ["summary", "status", "assignee", "fixVersions"]
+    task_owner_field = cfg.get("task_owner_field")
+    requirement_status_field = vt_cfg.get("requirement_status_field")
+    if task_owner_field:
+        fields.append(task_owner_field)
+    if requirement_status_field:
+        fields.append(requirement_status_field)
+    issues = client.get_issues_by_raw_jql(jql, fields=fields)
+    snapshot = build_snapshot(
+        version,
+        issues,
+        jql=jql,
+        task_owner_field=task_owner_field,
+        requirement_status_field=requirement_status_field,
+        department_mapping=vt_cfg.get("department_mapping") or {},
+    )
+    save_snapshot(storage_dir or DEFAULT_STORAGE_DIR, snapshot)
+    return snapshot

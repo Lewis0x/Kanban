@@ -184,3 +184,48 @@ def test_build_trend_data_days_cutoff(tmp_path):
         today=vt.datetime(2026, 7, 8, tzinfo=vt.BEIJING_TZ).date(),
     )
     assert trend["dates"] == ["2026-07-05"]
+
+
+class FakeRawClient:
+    def __init__(self, issues):
+        self.issues = issues
+        self.last_jql = None
+        self.last_fields = None
+
+    def get_issues_by_raw_jql(self, jql, fields=None):
+        self.last_jql = jql
+        self.last_fields = fields
+        return self.issues
+
+
+def make_cfg(tmp_path=None):
+    return {
+        "task_owner_field": "customfield_13100",
+        "status_mapping": STATUS_MAPPING,
+        "version_tracking": {
+            "target_versions": ["ZWCAD2026 2.0"],
+            "project": "ZWCAD",
+            "trend_days": 30,
+            "requirement_status_field": "customfield_10303",
+            "department_mapping": DEPT_MAPPING,
+        },
+    }
+
+
+def test_collect_and_save_writes_snapshot(tmp_path):
+    client = FakeRawClient([make_issue("Z-1", "Open", task_owner="陈兴")])
+    snap = vt.collect_and_save(client, make_cfg(), "ZWCAD2026 2.0", storage_dir=tmp_path)
+    assert client.last_jql == 'project = ZWCAD AND fixVersion in ("ZWCAD2026 2.0")'
+    assert "customfield_13100" in client.last_fields
+    assert "customfield_10303" in client.last_fields
+    assert snap["total_issues"] == 1
+    assert vt.load_snapshot(tmp_path, "ZWCAD2026 2.0", snap["date"]) == snap
+
+
+def test_collect_and_save_rejects_unconfigured_version(tmp_path):
+    client = FakeRawClient([])
+    try:
+        vt.collect_and_save(client, make_cfg(), "NOT_IN_CONFIG", storage_dir=tmp_path)
+        raise AssertionError("should have raised")
+    except ValueError as error:
+        assert "NOT_IN_CONFIG" in str(error)
