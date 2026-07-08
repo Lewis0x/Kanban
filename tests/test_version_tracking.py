@@ -134,3 +134,53 @@ def test_list_snapshot_dates_sorted_and_filtered(tmp_path):
     (tmp_path / "V1" / "notes.json").write_text("{}", encoding="utf-8")  # 非日期名应被忽略
     assert vt.list_snapshot_dates(tmp_path, "V1") == ["2026-07-01", "2026-07-02", "2026-07-03"]
     assert vt.list_snapshot_dates(tmp_path, "NO_SUCH") == []
+
+
+STATUS_MAPPING = {
+    "todo": ["Open", "To Do"],
+    "in_progress": ["In Progress"],
+    "review": ["In Review"],
+    "done": ["Closed", "Done"],
+}
+
+
+def test_classify_status_counts():
+    counts = {"Open": 2, "In Progress": 3, "In Review": 1, "Closed": 4, "神秘状态": 5}
+    result = vt.classify_status_counts(counts, STATUS_MAPPING)
+    assert result == {"resolved": 4, "in_progress": 4, "todo": 2}  # review 并入进行中；未知状态不归类
+
+
+def test_build_trend_data(tmp_path):
+    snap1 = make_snapshot(date="2026-07-01", total=3)
+    snap1["status_counts"] = {"Open": 1, "Closed": 2}
+    snap1["department_counts"] = {"算法组": 2, "DB组": 1}
+    snap2 = make_snapshot(date="2026-07-03", total=5)
+    snap2["status_counts"] = {"In Progress": 5}
+    snap2["department_counts"] = {"算法组": 5}
+    vt.save_snapshot(tmp_path, snap1)
+    vt.save_snapshot(tmp_path, snap2)
+    # 损坏文件应被跳过
+    (tmp_path / "V1" / "2026-07-02.json").write_text("{broken", encoding="utf-8")
+
+    trend = vt.build_trend_data(
+        tmp_path, "V1", days=30, status_mapping=STATUS_MAPPING,
+        today=vt.datetime(2026, 7, 8, tzinfo=vt.BEIJING_TZ).date(),
+    )
+    assert trend["dates"] == ["2026-07-01", "2026-07-03"]  # 缺采日留空洞、坏文件跳过
+    assert trend["total_issues"] == [3, 5]
+    assert trend["resolved"] == [2, 0]
+    assert trend["in_progress"] == [0, 5]
+    assert trend["todo"] == [1, 0]
+    assert trend["department_trends"] == {"算法组": [2, 5], "DB组": [1, 0]}  # 缺键补 0
+    assert trend["latest"]["date"] == "2026-07-03"
+    assert trend["latest"]["department_counts"] == {"算法组": 5}
+
+
+def test_build_trend_data_days_cutoff(tmp_path):
+    vt.save_snapshot(tmp_path, make_snapshot(date="2026-06-01"))
+    vt.save_snapshot(tmp_path, make_snapshot(date="2026-07-05"))
+    trend = vt.build_trend_data(
+        tmp_path, "V1", days=7, status_mapping=STATUS_MAPPING,
+        today=vt.datetime(2026, 7, 8, tzinfo=vt.BEIJING_TZ).date(),
+    )
+    assert trend["dates"] == ["2026-07-05"]

@@ -131,3 +131,81 @@ def list_snapshot_dates(storage_dir: Path | str, version: str) -> list[str]:
     if not folder.exists():
         return []
     return sorted(p.stem for p in folder.glob("*.json") if _DATE_NAME.fullmatch(p.stem))
+
+
+def classify_status_counts(status_counts: dict[str, int], status_mapping: dict[str, list[str]]) -> dict[str, int]:
+    """按看板 status_mapping 把状态计数归为 已解决/进行中/待处理 三桶（review 并入进行中）。"""
+    done = set(status_mapping.get("done") or [])
+    todo = set(status_mapping.get("todo") or [])
+    wip = set(status_mapping.get("in_progress") or []) | set(status_mapping.get("review") or [])
+    result = {"resolved": 0, "in_progress": 0, "todo": 0}
+    for status, count in (status_counts or {}).items():
+        if status in done:
+            result["resolved"] += int(count)
+        elif status in wip:
+            result["in_progress"] += int(count)
+        elif status in todo:
+            result["todo"] += int(count)
+    return result
+
+
+def build_trend_data(
+    storage_dir: Path | str,
+    version: str,
+    *,
+    days: int,
+    status_mapping: dict[str, list[str]],
+    today: date_type | None = None,
+) -> dict[str, Any]:
+    today = today or datetime.now(BEIJING_TZ).date()
+    cutoff = (today - timedelta(days=days)).strftime("%Y-%m-%d")
+    snapshots: list[dict[str, Any]] = []
+    for date_str in list_snapshot_dates(storage_dir, version):
+        if date_str < cutoff:
+            continue
+        snap = load_snapshot(storage_dir, version, date_str)
+        if snap is None:
+            continue  # 损坏文件跳过，不炸整条趋势
+        snapshots.append(snap)
+
+    all_depts: set[str] = set()
+    all_statuses: set[str] = set()
+    all_req: set[str] = set()
+    for snap in snapshots:
+        all_depts.update((snap.get("department_counts") or {}).keys())
+        all_statuses.update((snap.get("status_counts") or {}).keys())
+        all_req.update((snap.get("requirement_status_counts") or {}).keys())
+
+    trend: dict[str, Any] = {
+        "version": version,
+        "dates": [snap["date"] for snap in snapshots],
+        "total_issues": [int(snap.get("total_issues", 0)) for snap in snapshots],
+        "resolved": [],
+        "in_progress": [],
+        "todo": [],
+        "department_trends": {dept: [] for dept in sorted(all_depts)},
+        "status_trends": {status: [] for status in sorted(all_statuses)},
+        "requirement_status_trends": {req: [] for req in sorted(all_req)},
+        "latest": None,
+    }
+    for snap in snapshots:
+        classified = classify_status_counts(snap.get("status_counts") or {}, status_mapping)
+        trend["resolved"].append(classified["resolved"])
+        trend["in_progress"].append(classified["in_progress"])
+        trend["todo"].append(classified["todo"])
+        for dept in trend["department_trends"]:
+            trend["department_trends"][dept].append(int((snap.get("department_counts") or {}).get(dept, 0)))
+        for status in trend["status_trends"]:
+            trend["status_trends"][status].append(int((snap.get("status_counts") or {}).get(status, 0)))
+        for req in trend["requirement_status_trends"]:
+            trend["requirement_status_trends"][req].append(
+                int((snap.get("requirement_status_counts") or {}).get(req, 0))
+            )
+    if snapshots:
+        last = snapshots[-1]
+        trend["latest"] = {
+            "date": last["date"],
+            "collected_at": last.get("collected_at"),
+            "department_counts": last.get("department_counts") or {},
+        }
+    return trend
