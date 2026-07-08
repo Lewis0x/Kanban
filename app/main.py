@@ -11,6 +11,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 from matplotlib import pyplot as plt
 from openpyxl import Workbook
 
+from . import version_tracking
 from .config import load_config
 from .jira_client import JiraClient, JiraClientError, JiraConfig
 from .analytics import build_manager_summary
@@ -19,9 +20,14 @@ from .normalize import filter_cards, normalize_issue, split_columns
 from .period import resolve_period_window
 
 
-def create_app(config_path: str | None = None, jira_client: JiraClient | None = None) -> Flask:
+def create_app(
+    config_path: str | None = None,
+    jira_client: JiraClient | None = None,
+    vt_storage_dir: str | Path | None = None,
+) -> Flask:
     app = Flask(__name__, template_folder="../templates", static_folder="../static")
-    cfg = load_config(config_path) if jira_client is None else None
+    # 显式给了 config_path 时总是加载（便于测试同时注入 fake client 与配置）
+    cfg = load_config(config_path) if (jira_client is None or config_path is not None) else None
 
     def get_runtime_config() -> dict[str, Any] | None:
         if jira_client is not None:
@@ -47,6 +53,7 @@ def create_app(config_path: str | None = None, jira_client: JiraClient | None = 
 
     cache_dir = Path(__file__).resolve().parent.parent / "storage" / "jira_query_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
+    vt_dir = Path(vt_storage_dir) if vt_storage_dir else version_tracking.DEFAULT_STORAGE_DIR
 
     def build_jql_preview(custom_jql: str | None, runtime_cfg: dict[str, Any] | None = None) -> str:
         runtime_client = get_runtime_client(runtime_cfg)
@@ -215,6 +222,83 @@ def create_app(config_path: str | None = None, jira_client: JiraClient | None = 
             str(payload.get("jql_preview", "")),
             cache_source,
             fallback_used,
+        )
+
+    @app.get("/api/version_tracking/versions")
+    def api_vt_versions():
+        runtime_cfg = get_runtime_config() or {}
+        vt_cfg = runtime_cfg.get("version_tracking") or {}
+        versions = []
+        for version in vt_cfg.get("target_versions") or []:
+            dates = version_tracking.list_snapshot_dates(vt_dir, version)
+            latest = None
+            if dates:
+                snap = version_tracking.load_snapshot(vt_dir, version, dates[-1]) or {}
+                latest = {"date": dates[-1], "collected_at": snap.get("collected_at")}
+            versions.append({"version": version, "snapshot_days": len(dates), "latest": latest})
+        return jsonify({"versions": versions, "trend_days": int(vt_cfg.get("trend_days", 30))})
+
+    @app.post("/api/version_tracking/collect")
+    def api_vt_collect():
+        confirmed = (request.args.get("confirmed") or "").strip().lower() == "true"
+        if not confirmed:
+            return jsonify({"error": "Collect requires confirmation. Set confirmed=true."}), 400
+        version = (request.args.get("version") or "").strip()
+        runtime_cfg = get_runtime_config() or {}
+        targets = (runtime_cfg.get("version_tracking") or {}).get("target_versions") or []
+        if version not in targets:
+            return jsonify({"error": f"version must be one of configured target_versions: {targets}"}), 400
+        try:
+            snapshot = version_tracking.collect_and_save(
+                get_runtime_client(runtime_cfg), runtime_cfg, version, storage_dir=vt_dir
+            )
+        except JiraClientError as error:
+            return jsonify({"error": str(error)}), 502
+        return jsonify(
+            {
+                "version": snapshot["version"],
+                "date": snapshot["date"],
+                "collected_at": snapshot["collected_at"],
+                "total_issues": snapshot["total_issues"],
+            }
+        )
+
+    @app.get("/api/version_tracking/trend")
+    def api_vt_trend():
+        version = (request.args.get("version") or "").strip()
+        runtime_cfg = get_runtime_config() or {}
+        vt_cfg = runtime_cfg.get("version_tracking") or {}
+        if version not in (vt_cfg.get("target_versions") or []):
+            return jsonify({"error": "unknown version"}), 400
+        try:
+            days = int(request.args.get("days") or vt_cfg.get("trend_days", 30))
+        except ValueError:
+            return jsonify({"error": "days must be an integer"}), 400
+        trend = version_tracking.build_trend_data(
+            vt_dir, version, days=days, status_mapping=runtime_cfg.get("status_mapping") or {}
+        )
+        if not trend["dates"]:
+            return jsonify({"error": "No snapshots for this version. Collect first."}), 404
+        return jsonify(trend)
+
+    @app.get("/api/version_tracking/snapshot")
+    def api_vt_snapshot():
+        version = (request.args.get("version") or "").strip()
+        date_str = (request.args.get("date") or "").strip()
+        runtime_cfg = get_runtime_config() or {}
+        snap = version_tracking.load_snapshot(vt_dir, version, date_str)
+        if snap is None:
+            return jsonify({"error": "Snapshot not found"}), 404
+        base_url = (runtime_cfg.get("base_url") or "https://jira.local").rstrip("/")
+        rows = [dict(row, url=f"{base_url}/browse/{row.get('key', '')}") for row in snap.get("issues_detail") or []]
+        return jsonify(
+            {
+                "version": snap["version"],
+                "date": snap["date"],
+                "collected_at": snap.get("collected_at"),
+                "total_issues": snap.get("total_issues", 0),
+                "issues_detail": rows,
+            }
         )
 
     @app.get("/")
