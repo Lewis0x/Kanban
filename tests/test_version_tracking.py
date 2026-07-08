@@ -229,3 +229,43 @@ def test_collect_and_save_rejects_unconfigured_version(tmp_path):
         raise AssertionError("should have raised")
     except ValueError as error:
         assert "NOT_IN_CONFIG" in str(error)
+
+
+def test_requirement_status_version_list_shape():
+    # 真实 Jira 的 customfield_10303（需求状态）是 [{version, status}] 列表，按快照版本过滤
+    issue = make_issue(
+        "Z-9", "Open",
+        req_status=[
+            {"version": "V1", "status": "OK"},
+            {"version": "V2", "status": "WIP"},
+        ],
+    )
+    row = vt.extract_issue_row(
+        issue,
+        task_owner_field=None,
+        requirement_status_field="customfield_10303",
+        department_mapping={},
+        version="V2",
+    )
+    assert row["requirement_status"] == "WIP"
+
+
+def test_requirement_status_version_list_no_match():
+    issue = make_issue("Z-10", "Open", req_status=[{"version": "V1", "status": "OK"}])
+    row = vt.extract_issue_row(
+        issue,
+        task_owner_field=None,
+        requirement_status_field="customfield_10303",
+        department_mapping={},
+        version="V9",
+    )
+    assert row["requirement_status"] == "未设置"
+
+
+def test_build_snapshot_passes_version_to_requirement_status():
+    issues = [make_issue("Z-11", "Open", req_status=[{"version": "ZWCAD2026 2.0", "status": "OK"}])]
+    snap = vt.build_snapshot(
+        "ZWCAD2026 2.0", issues, jql="", task_owner_field=None,
+        requirement_status_field="customfield_10303", department_mapping={},
+    )
+    assert snap["requirement_status_counts"] == {"OK": 1}

@@ -44,19 +44,42 @@ def _stringify_custom_value(raw: Any) -> str:
     return str(raw).strip()
 
 
+def _extract_requirement_status(raw: Any, version: str | None) -> str:
+    """需求状态字段（如 customfield_10303）真实形状是 [{version, status}] 列表，
+    按快照目标版本过滤取 status；其他形状回退到通用解析。"""
+    items: list[Any] | None = None
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict) and ("version" in raw or "status" in raw):
+        items = [raw]
+    if items is not None:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if version is not None and item.get("version") != version:
+                continue
+            if item.get("status"):
+                return str(item["status"]).strip()
+        return ""
+    return _stringify_custom_value(raw)
+
+
 def extract_issue_row(
     issue: dict[str, Any],
     *,
     task_owner_field: str | None,
     requirement_status_field: str | None,
     department_mapping: dict[str, str],
+    version: str | None = None,
 ) -> dict[str, str]:
     fields = issue.get("fields") or {}
     status = ((fields.get("status") or {}).get("name")) or "未知"
     assignee = ((fields.get("assignee") or {}).get("displayName")) or "未分配"
     task_owner = _stringify_custom_value(fields.get(task_owner_field)) if task_owner_field else ""
     requirement_status = (
-        _stringify_custom_value(fields.get(requirement_status_field)) if requirement_status_field else ""
+        _extract_requirement_status(fields.get(requirement_status_field), version)
+        if requirement_status_field
+        else ""
     )
     department = department_mapping.get(task_owner, "其他") if task_owner else "其他"
     return {
@@ -86,6 +109,7 @@ def build_snapshot(
             task_owner_field=task_owner_field,
             requirement_status_field=requirement_status_field,
             department_mapping=department_mapping,
+            version=version,
         )
         for issue in issues
     ]
