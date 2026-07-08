@@ -22,6 +22,13 @@
     </div>
   </header>
 
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="board" type="button">实时看板</button>
+    <button class="tab-btn" data-tab="trend" type="button">版本趋势</button>
+  </nav>
+
+  <div id="tab-board" class="tab-panel">
+
   <section class="filters-panel">
     <div class="filters-row">
       <select id="assigneeSelect">
@@ -152,6 +159,50 @@
     </div>
   </section>
 
+  </div>
+
+  <div id="tab-trend" class="tab-panel hidden">
+    <section class="trend-controls">
+      <select id="vtVersionSelect"></select>
+      <select id="vtDaysSelect">
+        <option value="30">最近30天</option>
+        <option value="60">最近60天</option>
+        <option value="90">最近90天</option>
+      </select>
+      <button id="vtCollectBtn" type="button">采集今日快照</button>
+      <span id="vtLastCollected" class="status-text">最近采集：-</span>
+      <span id="vtHint" class="status-text"></span>
+    </section>
+    <p id="vtEmptyHint" class="status-text hidden" style="padding: 0 16px;">
+      未配置目标版本：请在 config/jira_auth.yaml 的 version_tracking.target_versions 中添加版本后重启。
+    </p>
+    <section class="trend-charts">
+      <div class="chart-box"><h3>总量与解决进度</h3><canvas id="vtTotalChart"></canvas></div>
+      <div class="chart-box"><h3>部门趋势</h3><canvas id="vtDeptChart"></canvas></div>
+      <div class="chart-box"><h3>当前部门分布</h3><canvas id="vtDeptPie"></canvas></div>
+      <div class="chart-box"><h3>状态分布</h3><canvas id="vtStatusChart"></canvas></div>
+      <div class="chart-box"><h3>需求状态分布</h3><canvas id="vtReqChart"></canvas></div>
+    </section>
+    <section class="trend-detail">
+      <h3>当日明细 <select id="vtDateSelect"></select></h3>
+      <table id="vtDetailTable">
+        <thead>
+          <tr>
+            <th>问题</th>
+            <th>摘要</th>
+            <th>状态</th>
+            <th>部门</th>
+            <th>需求状态</th>
+            <th>经办人</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script src="/static/vendor/chart.umd.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/trend.js"></script>
 </body>
 </html>
