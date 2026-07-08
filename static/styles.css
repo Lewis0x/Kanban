@@ -1,16 +1,44 @@
+:root {
+  /* 设计令牌 — Claude 暖色 Light（DESIGN.md 附录，2026-07-08） */
+  --bg-page: #FAF9F5;
+  --bg-panel: #FFFFFF;
+  --bg-inset: #F5F4EE;
+  --bg-card: #FDFCF8;
+  --bg-zebra: #FBFAF6;
+  --bg-hover: #F5F1E8;
+  --border: #E8E6DC;
+  --ink: #141413;
+  --ink-2: #5E5D59;
+  --ink-3: #87867F;
+  --accent: #C96442;
+  --accent-hover: #B5583A;
+  --status-todo: #87867F;
+  --status-wip: #B8860B;
+  --status-review: #7C5CBF;
+  --status-done: #4F8A3D;
+
+  --font-body: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-heading: Georgia, "Songti SC", SimSun, serif;
+}
+
 body {
-  font-family: Arial, sans-serif;
+  font-family: var(--font-body);
   margin: 16px;
-  color: #1f2328;
-  background: #f7f8fa;
+  color: var(--ink);
+  background: var(--bg-page);
 }
 
 h1 {
   margin: 0;
+  font-family: var(--font-heading);
 }
 
 h2,
-h3,
+h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-heading);
+}
+
 h4 {
   margin: 0 0 8px;
 }
@@ -20,8 +48,8 @@ h4 {
 .summary-panel,
 .workspace,
 .analysis-panel {
-  background: #fff;
-  border: 1px solid #ddd;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px;
   margin-bottom: 12px;
@@ -43,7 +71,7 @@ h4 {
 
 .status-text {
   margin: 4px 0 0;
-  color: #57606a;
+  color: var(--ink-2);
   font-size: 13px;
 }
 
@@ -63,15 +91,17 @@ input,
 button,
 a {
   font-size: 14px;
+  font-family: var(--font-body);
 }
 
 select,
 input,
 button {
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px 8px;
-  background: #fff;
+  background: var(--bg-panel);
+  color: var(--ink);
 }
 
 input#keywordInput,
@@ -85,7 +115,29 @@ input#jqlInput {
 }
 
 .ghost-btn {
-  background: #f6f8fa;
+  background: var(--bg-inset);
+}
+
+#syncJiraBtn,
+#vtCollectBtn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#syncJiraBtn:hover,
+#vtCollectBtn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+#syncJiraBtn:disabled,
+#vtCollectBtn:disabled {
+  background: var(--ink-3);
+  border-color: var(--ink-3);
+  cursor: default;
 }
 
 .collapsed {
@@ -95,11 +147,12 @@ input#jqlInput {
 #jqlPreview {
   margin: 0;
   padding: 8px;
-  background: #f6f8fa;
+  background: var(--bg-inset);
   border-radius: 6px;
-  border: 1px solid #d8dee4;
+  border: 1px solid var(--border);
   overflow-x: auto;
   flex: 1;
+  color: var(--ink-2);
 }
 
 .summary-cards {
@@ -110,15 +163,16 @@ input#jqlInput {
 }
 
 .summary-card {
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
-  background: #fbfbfc;
+  background: var(--bg-card);
 }
 
 .summary-card div {
   margin-top: 6px;
   font-size: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
 .summary-text {
@@ -129,9 +183,11 @@ input#jqlInput {
 
 .summary-text textarea {
   width: 100%;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
+  background: var(--bg-panel);
+  color: var(--ink);
 }
 
 .focus-grid {
@@ -153,32 +209,57 @@ input#jqlInput {
 }
 
 .column {
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
   min-height: 420px;
   max-height: 620px;
   overflow-y: auto;
-  background: #fcfcfd;
+  background: var(--bg-panel);
+}
+
+/* 状态色系统：renderCards 给每列加 col-todo/wip/review/done class */
+.column.col-todo {
+  --col-accent: var(--status-todo);
+}
+.column.col-wip {
+  --col-accent: var(--status-wip);
+}
+.column.col-review {
+  --col-accent: var(--status-review);
+}
+.column.col-done {
+  --col-accent: var(--status-done);
+}
+
+.column h3::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--col-accent, var(--ink-3));
 }
 
 .card {
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--col-accent, var(--border));
   border-radius: 6px;
   padding: 8px;
   margin-bottom: 8px;
   cursor: pointer;
-  background: #fff;
+  background: var(--bg-card);
 }
 
 .details {
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
   min-height: 420px;
   max-height: 620px;
   overflow-y: auto;
-  background: #fcfcfd;
+  background: var(--bg-panel);
 }
 
 table {
@@ -189,9 +270,43 @@ table {
 
 th,
 td {
-  border: 1px solid #ddd;
   padding: 6px;
   text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 表格精修：去竖线、斑马纹、悬停、表头 inset + 小号大写间距标签风 */
+#metricsTable th,
+#reopenedTable th,
+#newIssueTable th,
+#vtDetailTable th {
+  background: var(--bg-inset);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+#metricsTable td,
+#reopenedTable td,
+#newIssueTable td,
+#vtDetailTable td {
+  font-variant-numeric: tabular-nums;
+}
+
+#metricsTable tbody tr:nth-child(even),
+#reopenedTable tbody tr:nth-child(even),
+#newIssueTable tbody tr:nth-child(even),
+#vtDetailTable tbody tr:nth-child(even) {
+  background: var(--bg-zebra);
+}
+
+#metricsTable tbody tr:hover,
+#reopenedTable tbody tr:hover,
+#newIssueTable tbody tr:hover,
+#vtDetailTable tbody tr:hover {
+  background: var(--bg-hover);
 }
 
 .analysis-header {
@@ -219,7 +334,7 @@ td {
   display: inline-block;
   height: 16px;
   margin-left: 8px;
-  background: #5b8def;
+  background: var(--accent);
 }
 
 @media (max-width: 1280px) {
@@ -242,21 +357,23 @@ td {
   display: flex;
   gap: 4px;
   padding: 8px 16px 0;
-  border-bottom: 1px solid #d0d7de;
-  background: #fff;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
 }
 .tab-btn {
   padding: 8px 20px;
-  border: 1px solid #d0d7de;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: #f6f8fa;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
   cursor: pointer;
   font-size: 14px;
+  color: var(--ink-3);
 }
 .tab-btn.active {
-  background: #fff;
+  background: var(--bg-panel);
+  color: var(--ink);
   font-weight: 600;
+  border-bottom: 2px solid var(--accent);
 }
 .hidden {
   display: none !important;
@@ -277,8 +394,8 @@ td {
   padding: 0 16px;
 }
 .chart-box {
-  background: #fff;
-  border: 1px solid #e1e4e8;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px;
 }
@@ -295,7 +412,6 @@ td {
 }
 .trend-detail th,
 .trend-detail td {
-  border-bottom: 1px solid #e1e4e8;
   padding: 6px 8px;
   text-align: left;
   font-size: 13px;

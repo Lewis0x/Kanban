@@ -88,11 +88,20 @@ function setExportLinks() {
   elements.pngExport.href = `/api/export/png?${query}&mode=${encodeURIComponent(elements.modeSelect.value)}`;
 }
 
+const COLUMN_STATUS_CLASS = {
+  "To Do": "col-todo",
+  "In Progress": "col-wip",
+  "审核中": "col-review",
+  "Done": "col-done",
+};
+
 function renderCards(columns, cards) {
   elements.kanban.innerHTML = "";
   ["To Do", "In Progress", "审核中", "Done"].forEach((name) => {
     const col = document.createElement("div");
     col.className = "column";
+    const statusClass = COLUMN_STATUS_CLASS[name];
+    if (statusClass) col.classList.add(statusClass);
     col.innerHTML = `<h3>${name} (${(columns[name] || []).length})</h3>`;
     (columns[name] || []).forEach((card) => {
       const node = document.createElement("div");

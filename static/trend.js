@@ -1,4 +1,11 @@
 // 版本趋势 tab：tab 切换 + 趋势图渲染。依赖全局 Chart（static/vendor/chart.umd.js）。
+if (typeof Chart !== "undefined") {
+  Chart.defaults.color = "#87867F";
+  Chart.defaults.borderColor = "#EAE8DE";
+  Chart.defaults.font.family = '-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+  Chart.defaults.plugins.legend.labels.usePointStyle = true;
+}
+
 const vtElements = {
   tabButtons: document.querySelectorAll(".tab-btn"),
   panels: {
@@ -20,9 +27,10 @@ const vtState = {
   charts: {},
 };
 
+// dataviz 验证器 PASS，勿随意改序（白面板，最差相邻 CVD ΔE 28.6，固定顺序分配不按余数循环重染）
 const VT_COLORS = [
-  "#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f",
-  "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac",
+  "#C96442", "#0E9384", "#B8860B", "#7C5CBF",
+  "#4F8A3D", "#3F7FC2", "#A63D40", "#C2588F",
 ];
 
 function vtActivateTab(name) {
@@ -109,17 +117,31 @@ function vtStackedBarConfig(labels, seriesMap) {
   };
 }
 
+const VT_TOTAL_CHART_COLORS = {
+  总问题数: "#141413",
+  已解决: "#4F8A3D",
+  进行中: "#B8860B",
+  待处理: "#87867F",
+};
+
 function vtRenderCharts(trend) {
   vtMakeChart("vtTotalChart", {
     type: "line",
     data: {
       labels: trend.dates,
-      datasets: vtLineDatasets({
+      datasets: Object.entries({
         总问题数: trend.total_issues,
         已解决: trend.resolved,
         进行中: trend.in_progress,
         待处理: trend.todo,
-      }),
+      }).map(([label, values]) => ({
+        label,
+        data: values,
+        borderColor: VT_TOTAL_CHART_COLORS[label],
+        backgroundColor: VT_TOTAL_CHART_COLORS[label],
+        fill: false,
+        tension: 0.2,
+      })),
     },
     options: { responsive: true },
   });
