@@ -3,6 +3,8 @@ username: your-username
 password: your-password
 verify_ssl: false
 request_timeout_seconds: 30
+# 显式代理（Clash fake-IP DNS 环境必填，端口以实际为准）
+# proxy: http://127.0.0.1:7897
 status_mapping:
   todo:
     - Open
