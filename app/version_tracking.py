@@ -101,3 +101,33 @@ def build_snapshot(
         "requirement_status_counts": dict(Counter(row["requirement_status"] for row in rows)),
         "issues_detail": rows,
     }
+
+
+def snapshot_path(storage_dir: Path | str, version: str, date_str: str) -> Path:
+    return Path(storage_dir) / version_slug(version) / f"{date_str}.json"
+
+
+def save_snapshot(storage_dir: Path | str, snapshot: dict[str, Any]) -> Path:
+    path = snapshot_path(storage_dir, snapshot["version"], snapshot["date"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def load_snapshot(storage_dir: Path | str, version: str, date_str: str) -> dict[str, Any] | None:
+    path = snapshot_path(storage_dir, version, date_str)
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+
+
+def list_snapshot_dates(storage_dir: Path | str, version: str) -> list[str]:
+    folder = Path(storage_dir) / version_slug(version)
+    if not folder.exists():
+        return []
+    return sorted(p.stem for p in folder.glob("*.json") if _DATE_NAME.fullmatch(p.stem))

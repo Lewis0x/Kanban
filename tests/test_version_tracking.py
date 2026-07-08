@@ -90,3 +90,47 @@ def test_build_snapshot_counts():
     assert snap["department_counts"] == {"算法组": 1, "DB组": 1, "其他": 1}
     assert snap["requirement_status_counts"] == {"已验证": 1, "未设置": 2}
     assert len(snap["issues_detail"]) == 3
+
+
+def make_snapshot(version="V1", date="2026-07-08", total=1):
+    return {
+        "version": version,
+        "date": date,
+        "collected_at": f"{date}T10:00:00+08:00",
+        "jql": "project = ZWCAD",
+        "total_issues": total,
+        "status_counts": {"Open": total},
+        "department_counts": {"算法组": total},
+        "requirement_status_counts": {"未设置": total},
+        "issues_detail": [],
+    }
+
+
+def test_save_and_load_snapshot_roundtrip(tmp_path):
+    snap = make_snapshot()
+    path = vt.save_snapshot(tmp_path, snap)
+    assert path == tmp_path / "V1" / "2026-07-08.json"
+    assert vt.load_snapshot(tmp_path, "V1", "2026-07-08") == snap
+    assert not list(tmp_path.rglob("*.tmp"))  # 原子写不留临时文件
+
+
+def test_save_snapshot_same_day_overwrites(tmp_path):
+    vt.save_snapshot(tmp_path, make_snapshot(total=1))
+    vt.save_snapshot(tmp_path, make_snapshot(total=9))
+    assert vt.load_snapshot(tmp_path, "V1", "2026-07-08")["total_issues"] == 9
+
+
+def test_load_snapshot_missing_or_corrupt(tmp_path):
+    assert vt.load_snapshot(tmp_path, "V1", "2026-01-01") is None
+    folder = tmp_path / "V1"
+    folder.mkdir(parents=True)
+    (folder / "2026-01-02.json").write_text("{broken", encoding="utf-8")
+    assert vt.load_snapshot(tmp_path, "V1", "2026-01-02") is None
+
+
+def test_list_snapshot_dates_sorted_and_filtered(tmp_path):
+    for day in ("2026-07-03", "2026-07-01", "2026-07-02"):
+        vt.save_snapshot(tmp_path, make_snapshot(date=day))
+    (tmp_path / "V1" / "notes.json").write_text("{}", encoding="utf-8")  # 非日期名应被忽略
+    assert vt.list_snapshot_dates(tmp_path, "V1") == ["2026-07-01", "2026-07-02", "2026-07-03"]
+    assert vt.list_snapshot_dates(tmp_path, "NO_SUCH") == []
