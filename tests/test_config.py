@@ -197,3 +197,47 @@ jql_filters:
     )
     cfg = load_config(str(file))
     assert cfg["task_owner_field"] == "customfield_12345"
+
+
+VT_BASE_YAML = """
+base_url: https://jira.local/
+username: u
+password: p
+"""
+
+
+def test_load_config_parses_version_tracking(tmp_path):
+    config_file = tmp_path / "auth.yaml"
+    config_file.write_text(
+        VT_BASE_YAML
+        + """
+version_tracking:
+  target_versions: ["ZWCAD2026 2.0", " ", "ZWCAD2026 1.2"]
+  project: ZWCAD
+  trend_days: 45
+  requirement_status_field: 10303
+  department_mapping:
+    陈兴: 算法组
+    "": 空名字应被丢弃
+""",
+        encoding="utf-8",
+    )
+    cfg = load_config(str(config_file))
+    vt = cfg["version_tracking"]
+    assert vt["target_versions"] == ["ZWCAD2026 2.0", "ZWCAD2026 1.2"]
+    assert vt["project"] == "ZWCAD"
+    assert vt["trend_days"] == 45
+    assert vt["requirement_status_field"] == "customfield_10303"
+    assert vt["department_mapping"] == {"陈兴": "算法组"}
+
+
+def test_load_config_version_tracking_defaults(tmp_path):
+    config_file = tmp_path / "auth.yaml"
+    config_file.write_text(VT_BASE_YAML, encoding="utf-8")
+    cfg = load_config(str(config_file))
+    vt = cfg["version_tracking"]
+    assert vt["target_versions"] == []
+    assert vt["project"] == "ZWCAD"
+    assert vt["trend_days"] == 30
+    assert vt["requirement_status_field"] is None
+    assert vt["department_mapping"] == {}

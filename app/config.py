@@ -80,6 +80,20 @@ def load_config(config_path: str | None = None) -> dict[str, Any]:
             developer_roles.append(login)
             existing_lower.add(login.lower())
 
+    vt_raw = content.get("version_tracking") or {}
+    department_mapping: dict[str, str] = {}
+    for name, dept in (vt_raw.get("department_mapping") or {}).items():
+        name_s, dept_s = str(name).strip(), str(dept).strip()
+        if name_s and dept_s:
+            department_mapping[name_s] = dept_s
+    version_tracking = {
+        "target_versions": [str(v).strip() for v in (vt_raw.get("target_versions") or []) if str(v).strip()],
+        "project": str(vt_raw.get("project") or "ZWCAD").strip(),
+        "trend_days": int(vt_raw.get("trend_days", 30)),
+        "requirement_status_field": normalize_task_owner_field_id(vt_raw.get("requirement_status_field")),
+        "department_mapping": department_mapping,
+    }
+
     return {
         "base_url": str(content["base_url"]).rstrip("/"),
         "username": content["username"],
@@ -108,4 +122,5 @@ def load_config(config_path: str | None = None) -> dict[str, Any]:
         },
         # 可选：Task Owner 自定义字段；支持 customfield_* 或纯数字 id
         "task_owner_field": normalize_task_owner_field_id(content.get("task_owner_field")),
+        "version_tracking": version_tracking,
     }
