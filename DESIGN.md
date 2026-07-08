@@ -116,3 +116,44 @@ version_tracking:
 ## 10. 实施方式
 
 设计/审核 = Fable 5 主会话；实施 = Sonnet 5 子 agent 按任务分发，产物逐个回主会话审 diff + 跑测试。提交遵循 Conventional Commits，全程不推送（等用户发布指令）。
+
+---
+
+# 附：UI 美化设计（2026-07-08，用户经视觉稿选定）
+
+方向 **B：Claude 暖色 Light**（视觉稿三选一）+ 增强项 **1 状态色系统 / 2 表格精修 / 3 衬线标题**（4 加大留白未选，密度保持现状）。
+
+## 设计令牌（styles.css 顶部 :root 定义，全文件引用变量）
+
+| 令牌 | 值 | 用途 |
+|---|---|---|
+| `--bg-page` | `#FAF9F5` | 页面底（米白纸感） |
+| `--bg-panel` | `#FFFFFF` | 面板/图表卡 |
+| `--bg-inset` | `#F5F4EE` | 内嵌块（jqlPreview、表头、ghost 按钮） |
+| `--bg-card` | `#FDFCF8` | 看板卡片/汇总卡 |
+| `--bg-zebra` | `#FBFAF6` | 表格斑马纹偶行 |
+| `--bg-hover` | `#F5F1E8` | 表格行悬停 |
+| `--border` | `#E8E6DC` | 常规边框 |
+| `--ink` | `#141413` | 主文字 |
+| `--ink-2` | `#5E5D59` | 次级文字 |
+| `--ink-3` | `#87867F` | 弱化文字/轴标签 |
+| `--accent` | `#C96442` | 主按钮/激活 tab 下缘/链接/甘特条 |
+| `--accent-hover` | `#B5583A` | 主按钮悬停 |
+| `--status-todo` | `#87867F` | To Do 列 |
+| `--status-wip` | `#B8860B` | In Progress 列 |
+| `--status-review` | `#7C5CBF` | 审核中列 |
+| `--status-done` | `#4F8A3D` | Done 列 |
+
+字体：正文 `-apple-system, "Segoe UI", "Microsoft YaHei", sans-serif`；标题（h1/h2/h3）`Georgia, "Songti SC", SimSun, serif`。数字列 `tabular-nums`。
+
+## 图表调色盘（dataviz 验证器全项 PASS，白面板，最差相邻 CVD ΔE 28.6）
+
+`#C96442 #0E9384 #B8860B #7C5CBF #4F8A3D #3F7FC2 #A63D40 #C2588F`（固定顺序分配，不按余数循环重染）；Chart.js 全局：文字/轴 `#87867F`，网格 `#EAE8DE`，图例圆点。总量线固定 `--ink`，已解决/进行中/待处理三线固定绿/琥珀/灰（与状态色一致）。
+
+## 组件规则
+
+- 状态色系统：`renderCards` 给每列加 `col-todo/wip/review/done` class（列名→状态映射），列头加色点，卡片左缘 3px 状态色条。
+- 表格（metrics/reopened/newIssue/vtDetail）：去竖线、斑马纹、悬停、表头 `--bg-inset` + 小号大写间距标签风。
+- tab：激活项白底 + `--accent` 2px 下缘；未激活 `--ink-3`。
+- 主按钮（从JIRA更新/采集今日快照）实心 `--accent`；其余按钮描边白底。
+- 不改任何布局尺寸/密度、不改 HTML 结构语义、不动后端。
