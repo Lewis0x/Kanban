@@ -95,3 +95,30 @@ class JiraClient:
             start_at += max_results
 
         return issues
+
+    def get_issues_by_raw_jql(self, jql: str, fields: list[str] | None = None) -> list[dict[str, Any]]:
+        """按原样执行 JQL（不拼接 config.jql_filters、不拉 changelog）。
+
+        版本趋势采集专用：查询口径必须独立于看板过滤配置。
+        """
+        if not (jql or "").strip():
+            raise JiraClientError("Raw JQL must not be empty")
+        issues: list[dict[str, Any]] = []
+        start_at = 0
+        max_results = 100
+        fields_param = ",".join(fields) if fields else "summary,status,assignee"
+        while True:
+            params: dict[str, Any] = {
+                "startAt": start_at,
+                "maxResults": max_results,
+                "jql": jql,
+                "fields": fields_param,
+            }
+            data = self._request("GET", "/rest/api/2/search", params=params)
+            chunk = data.get("issues", [])
+            issues.extend(chunk)
+            total = int(data.get("total", len(issues)))
+            if start_at + max_results >= total or not chunk:
+                break
+            start_at += max_results
+        return issues
