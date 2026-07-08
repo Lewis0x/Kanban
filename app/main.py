@@ -49,6 +49,7 @@ def create_app(
                 timeout_seconds=resolved_cfg["request_timeout_seconds"],
                 jql_filters=resolved_cfg.get("jql_filters", []),
                 task_owner_field=(resolved_cfg.get("task_owner_field") or None),
+                proxy=(resolved_cfg.get("proxy") or None),
             )
         )
 

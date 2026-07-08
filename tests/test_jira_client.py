@@ -62,3 +62,23 @@ def test_raw_jql_rejects_empty():
     client, _ = make_client([])
     with pytest.raises(JiraClientError):
         client.get_issues_by_raw_jql("  ")
+
+
+def test_explicit_proxy_pins_session_and_disables_env():
+    config = JiraConfig(
+        base_url="https://jira.local", username="u", password="p",
+        proxy="http://127.0.0.1:7897",
+    )
+    import requests
+
+    client = JiraClient(config)
+    assert isinstance(client.session, requests.Session)
+    assert client.session.proxies == {"http": "http://127.0.0.1:7897", "https": "http://127.0.0.1:7897"}
+    assert client.session.trust_env is False  # 显式代理时不受 NO_PROXY 等 env 干扰
+
+
+def test_no_proxy_keeps_default_session_behavior():
+    config = JiraConfig(base_url="https://jira.local", username="u", password="p")
+    client = JiraClient(config)
+    assert client.session.proxies == {}
+    assert client.session.trust_env is True

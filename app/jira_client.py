@@ -20,6 +20,9 @@ class JiraConfig:
     jql_filters: list[str] | None = None
     # 仅填写 customfield_xxx；同步 issue 时附加到 fields（不发起 /field 等额外请求）
     task_owner_field: str | None = None
+    # 显式代理（如 http://127.0.0.1:7897）。fake-IP DNS 环境下必须强制走代理，
+    # 且屏蔽 NO_PROXY 等 env（否则域名被 NO_PROXY 排除后会直连假 IP）
+    proxy: str | None = None
 
 
 class JiraClient:
@@ -28,6 +31,9 @@ class JiraClient:
         self.session = session or requests.Session()
         self.session.auth = (config.username, config.password)
         self.session.headers.update({"Accept": "application/json"})
+        if config.proxy:
+            self.session.proxies = {"http": config.proxy, "https": config.proxy}
+            self.session.trust_env = False
 
     def _request(self, method: str, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         url = f"{self.config.base_url}{endpoint}"

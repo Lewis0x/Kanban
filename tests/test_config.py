@@ -241,3 +241,15 @@ def test_load_config_version_tracking_defaults(tmp_path):
     assert vt["trend_days"] == 30
     assert vt["requirement_status_field"] is None
     assert vt["department_mapping"] == {}
+
+
+def test_load_config_parses_proxy(tmp_path):
+    config_file = tmp_path / "auth.yaml"
+    config_file.write_text(VT_BASE_YAML + "proxy: http://127.0.0.1:7897\n", encoding="utf-8")
+    assert load_config(str(config_file))["proxy"] == "http://127.0.0.1:7897"
+
+
+def test_load_config_proxy_default_none(tmp_path):
+    config_file = tmp_path / "auth.yaml"
+    config_file.write_text(VT_BASE_YAML, encoding="utf-8")
+    assert load_config(str(config_file))["proxy"] is None

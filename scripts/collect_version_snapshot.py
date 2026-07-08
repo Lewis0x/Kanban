@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
             verify_ssl=cfg["verify_ssl"],
             timeout_seconds=cfg["request_timeout_seconds"],
             task_owner_field=cfg.get("task_owner_field"),
+            proxy=cfg.get("proxy"),
         )
     )
     failures = 0

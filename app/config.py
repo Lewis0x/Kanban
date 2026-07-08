@@ -122,5 +122,7 @@ def load_config(config_path: str | None = None) -> dict[str, Any]:
         },
         # 可选：Task Owner 自定义字段；支持 customfield_* 或纯数字 id
         "task_owner_field": normalize_task_owner_field_id(content.get("task_owner_field")),
+        # 显式代理（fake-IP DNS 环境强制走 Clash 用）；空/缺省 = 直连并遵循系统 env
+        "proxy": str(content.get("proxy") or "").strip() or None,
         "version_tracking": version_tracking,
     }
