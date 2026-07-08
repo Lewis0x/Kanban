@@ -174,3 +174,12 @@
 2. 数据质量层：新增「时间缺失原因」诊断面板（未入开发/未入done/历史缺失）。
 3. 统计扩展层：开发周期中位数、95分位、按优先级分层统计。
 4. 流程对齐层：支持「已验证/已发布」等企业状态的二级里程碑图。
+
+## 10. 版本趋势 tab（合并 Lewis/jira 追踪器）（2026-07-08）
+
+- 动机：`Lewis/jira` 的版本问题追踪器（每日快照 + 趋势 Excel）与本看板长期双入口维护，合并为看板内「版本趋势」tab，统一凭据与部署。
+- 快照落盘为 `storage/version_tracking/<版本slug>/<YYYY-MM-DD>.json`（原子写），不再用 Excel 追加 sheet。
+- 趋势归类口径复用看板已有 `status_mapping`（`review` 并入 `in_progress`），保证两个 tab 状态语义一致。
+- 凭据收敛：`version_tracking` 节并入既有 `config/jira_auth.yaml`（同一份，已 gitignore），不再单独维护 `Lewis/jira` 的凭据文件。
+- 双轨过渡：`scripts/migrate_version_tracking_excel.py` 一次性迁移历史 Excel；`Lewis/jira` 原工具本次未改动，仅作只读参考。
+- 前端：新增 `static/vendor/chart.umd.js`（本地 vendor，运行时不连 CDN）+ `static/trend.js`，4 个新 API 见 `DESIGN.md`。

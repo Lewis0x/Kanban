@@ -48,3 +48,16 @@ filter_settings:
 jql_filters:
   - project = ZWCAD
   - Sprint in openSprints() AND "Task Owner" in (chenxing, daijianlong, caixufeng, houbangqing, xieyifei, shimaoqing, zhangruiyan, xieyi, zhangjianfeng)
+
+# 版本趋势追踪（「版本趋势」tab + scripts/collect_version_snapshot.py）
+version_tracking:
+  target_versions:
+    - ZWCAD2026 2.0
+  project: ZWCAD
+  trend_days: 30
+  # Requirement Status 自定义字段 id（数字或 customfield_*）
+  requirement_status_field: customfield_10303
+  # Task Owner → 部门映射（完整名单参考 D:/Work/Lewis/jira/config/jira_export_config.json 的 classify_rules.mapping）
+  department_mapping:
+    陈兴: 算法组
+    曹辛笛: DB组

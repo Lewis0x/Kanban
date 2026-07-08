@@ -31,6 +31,25 @@ cd Lewis\Kanban   # 或你的 Kanban 根目录
 
 控制台中文乱码时可加：`chcp 65001`，或始终用 `--out report.txt` 再用编辑器打开。
 
+### 版本趋势（Version Trend）
+
+「版本趋势」tab 跟踪指定 fixVersion 的问题总量 / 部门 / 状态 / 需求状态随日期变化（数据来自每日快照，存 `storage/version_tracking/`）。
+
+- 配置：`config/jira_auth.yaml` 的 `version_tracking` 节（见 example 文件）。
+- 页面采集：趋势 tab 点「采集今日快照」（连 JIRA，需确认）。
+- 定时采集（Windows 计划任务示例，每日 09:30）：
+
+  ```powershell
+  schtasks /Create /TN "KanbanVersionSnapshot" /SC DAILY /ST 09:30 ^
+    /TR "D:\Work\Lewis\Kanban\.venv\Scripts\python.exe D:\Work\Lewis\Kanban\scripts\collect_version_snapshot.py"
+  ```
+
+- 老数据迁移（从 Lewis/jira 的 Excel，一次性）：
+
+  ```powershell
+  .\.venv\Scripts\python.exe scripts\migrate_version_tracking_excel.py --input "D:/Work/Lewis/jira/report/version_tracking_*.xlsx"
+  ```
+
 ### 手动启动
 
 ```powershell

@@ -31,3 +31,6 @@ storage/cache_owner_summary*.txt
 # OS
 Thumbs.db
 .DS_Store
+
+# 版本趋势快照（本地生成，勿入库）
+storage/version_tracking/
