@@ -58,7 +58,12 @@ def vt_client(tmp_path):
     config_file = tmp_path / "auth.yaml"
     config_file.write_text(CONFIG_YAML, encoding="utf-8")
     fake = FakeVtJira()
-    app = create_app(config_path=str(config_file), jira_client=fake, vt_storage_dir=tmp_path / "vt")
+    app = create_app(
+        config_path=str(config_file),
+        jira_client=fake,
+        vt_storage_dir=tmp_path / "vt",
+        cache_storage_dir=tmp_path / "jira_query_cache",
+    )
     client = app.test_client()
     return client, fake
 
@@ -120,9 +125,9 @@ def test_collect_maps_jira_error_to_502(vt_client):
     assert response.status_code == 502
 
 
-def test_versions_endpoint_empty_when_unconfigured():
+def test_versions_endpoint_empty_when_unconfigured(tmp_path):
     # 只注入 client、不给 config → cfg 为 None → 功能禁用态
-    app = create_app(jira_client=FakeVtJira())
+    app = create_app(jira_client=FakeVtJira(), cache_storage_dir=tmp_path / "jira_query_cache")
     response = app.test_client().get("/api/version_tracking/versions")
     assert response.status_code == 200
     assert response.get_json()["versions"] == []

@@ -24,6 +24,7 @@ def create_app(
     config_path: str | None = None,
     jira_client: JiraClient | None = None,
     vt_storage_dir: str | Path | None = None,
+    cache_storage_dir: str | Path | None = None,
 ) -> Flask:
     app = Flask(__name__, template_folder="../templates", static_folder="../static")
     # 显式给了 config_path 时总是加载（便于测试同时注入 fake client 与配置）
@@ -51,7 +52,11 @@ def create_app(
             )
         )
 
-    cache_dir = Path(__file__).resolve().parent.parent / "storage" / "jira_query_cache"
+    cache_dir = (
+        Path(cache_storage_dir)
+        if cache_storage_dir
+        else Path(__file__).resolve().parent.parent / "storage" / "jira_query_cache"
+    )
     cache_dir.mkdir(parents=True, exist_ok=True)
     vt_dir = Path(vt_storage_dir) if vt_storage_dir else version_tracking.DEFAULT_STORAGE_DIR
 
@@ -216,7 +221,12 @@ def create_app(
             )
             for issue in issues
         ]
-        cache_source = str(cache_file.relative_to(Path(__file__).resolve().parent.parent)).replace("\\", "/")
+        repo_root = Path(__file__).resolve().parent.parent
+        try:
+            cache_source = str(cache_file.relative_to(repo_root)).replace("\\", "/")
+        except ValueError:
+            # 注入的缓存目录可能在仓库外（如测试 tmp_path），退化为文件名
+            cache_source = cache_file.name
         return (
             filter_cards(cards, assignee=assignee, priority=priority, keyword=keyword),
             str(payload.get("jql_preview", "")),
