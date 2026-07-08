@@ -11,6 +11,8 @@ const elements = {
   customDateRange: document.getElementById("customDateRange"),
   toggleAdvancedFilters: document.getElementById("toggleAdvancedFilters"),
   advancedFilters: document.getElementById("advancedFilters"),
+  toggleSummaryBtn: document.getElementById("toggleSummaryBtn"),
+  summaryTextBody: document.getElementById("summaryTextBody"),
   toggleAnalysisBtn: document.getElementById("toggleAnalysisBtn"),
   analysisBody: document.getElementById("analysisBody"),
   jqlInput: document.getElementById("jqlInput"),
@@ -42,6 +44,7 @@ const CACHE_ROOT = "storage/jira_query_cache";
 
 const state = {
   cacheSources: [],
+  summaryTextCollapsed: true,
 };
 
 function buildQuery() {
@@ -157,9 +160,23 @@ function renderSummary(kanbanData) {
   elements.sumNewIssue.textContent = summary.new_issue_total ?? "-";
   elements.sumNet.textContent = summary.net_change ?? "-";
   elements.summaryText.value = kanbanData.manager_summary_text || "";
-  // auto-resize textarea to fit content
+  resizeSummaryText();
+}
+
+function resizeSummaryText() {
+  if (state.summaryTextCollapsed) {
+    return;
+  }
   elements.summaryText.style.height = "auto";
   elements.summaryText.style.height = elements.summaryText.scrollHeight + "px";
+}
+
+function toggleSummaryText() {
+  state.summaryTextCollapsed = !state.summaryTextCollapsed;
+  elements.summaryTextBody.classList.toggle("collapsed", state.summaryTextCollapsed);
+  elements.toggleSummaryBtn.textContent = state.summaryTextCollapsed ? "展开总结" : "收起总结";
+  elements.toggleSummaryBtn.setAttribute("aria-expanded", String(!state.summaryTextCollapsed));
+  resizeSummaryText();
 }
 
 function renderFocus(kanbanData) {
@@ -387,6 +404,7 @@ elements.windowSelect.addEventListener("change", () => {
 elements.periodStartInput.addEventListener("change", refresh);
 elements.periodEndInput.addEventListener("change", refresh);
 elements.toggleAdvancedFilters.addEventListener("click", toggleAdvancedFilters);
+elements.toggleSummaryBtn.addEventListener("click", toggleSummaryText);
 elements.toggleAnalysisBtn.addEventListener("click", toggleAnalysisPanel);
 elements.sourceModeSelect.addEventListener("change", () => {
   updateSourceControls();

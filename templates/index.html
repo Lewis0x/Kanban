@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jira Sprint Kanban</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -67,7 +68,10 @@
   </section>
 
   <section class="summary-panel">
-    <h2>周期总结</h2>
+    <div class="summary-header">
+      <h2>周期总结</h2>
+      <button id="toggleSummaryBtn" class="ghost-btn" type="button" aria-expanded="false">展开总结</button>
+    </div>
     <div class="summary-cards" id="summaryCards">
       <div class="summary-card"><strong>本周期分配</strong><div id="sumAssigned">-</div></div>
       <div class="summary-card"><strong>本周期已解决</strong><div id="sumResolved">-</div></div>
@@ -76,7 +80,7 @@
       <div class="summary-card"><strong>New Issue</strong><div id="sumNewIssue">-</div></div>
       <div class="summary-card"><strong>净变化</strong><div id="sumNet">-</div></div>
     </div>
-    <div class="summary-text">
+    <div id="summaryTextBody" class="summary-text collapsed">
       <textarea id="summaryText" readonly rows="12" placeholder="周期总结文本"></textarea>
       <button id="copySummaryBtn">复制总结</button>
     </div>

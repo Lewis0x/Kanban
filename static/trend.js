@@ -33,6 +33,32 @@ const VT_COLORS = [
   "#4F8A3D", "#3F7FC2", "#A63D40", "#C2588F",
 ];
 
+const VT_CHART_INTERACTION = {
+  mode: "index",
+  intersect: false,
+};
+
+const vtCenterTextPlugin = {
+  id: "vtCenterText",
+  afterDraw(chart) {
+    const text = chart.options.plugins?.centerText?.text;
+    if (!text) return;
+    const { ctx, chartArea } = chart;
+    const x = (chartArea.left + chartArea.right) / 2;
+    const y = (chartArea.top + chartArea.bottom) / 2;
+    ctx.save();
+    ctx.fillStyle = "#141413";
+    ctx.font = '600 24px Georgia, "Songti SC", SimSun, serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y - 4);
+    ctx.fillStyle = "#87867F";
+    ctx.font = '12px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillText("当日总数", x, y + 18);
+    ctx.restore();
+  },
+};
+
 function vtActivateTab(name) {
   Object.entries(vtElements.panels).forEach(([key, panel]) => {
     if (panel) panel.classList.toggle("hidden", key !== name);
@@ -88,6 +114,38 @@ function vtMakeChart(canvasId, config) {
   vtState.charts[canvasId] = new Chart(document.getElementById(canvasId), config);
 }
 
+function vtShortDates(labels) {
+  return labels.map((date) => date.slice(5));
+}
+
+function vtPointRadius(labels) {
+  return labels.length <= 1 ? 5 : 3;
+}
+
+function vtLineOptions(labels) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: VT_CHART_INTERACTION,
+    plugins: {
+      tooltip: { mode: "index", intersect: false },
+    },
+    scales: {
+      x: {
+        ticks: {
+          callback(value) {
+            return vtShortDates(labels)[value] || labels[value] || value;
+          },
+        },
+      },
+      y: {
+        beginAtZero: true,
+        ticks: { precision: 0 },
+      },
+    },
+  };
+}
+
 function vtLineDatasets(seriesMap) {
   return Object.entries(seriesMap).map(([label, values], index) => ({
     label,
@@ -95,6 +153,9 @@ function vtLineDatasets(seriesMap) {
     borderColor: VT_COLORS[index % VT_COLORS.length],
     backgroundColor: VT_COLORS[index % VT_COLORS.length],
     fill: false,
+    borderWidth: 2,
+    pointRadius: vtPointRadius(values),
+    pointHoverRadius: vtPointRadius(values) + 2,
     tension: 0.2,
   }));
 }
@@ -108,11 +169,33 @@ function vtStackedBarConfig(labels, seriesMap) {
         label,
         data: values,
         backgroundColor: VT_COLORS[index % VT_COLORS.length],
+        borderColor: "#FFFFFF",
+        borderWidth: 2,
+        borderSkipped: false,
+        borderRadius: 4,
+        barPercentage: 0.72,
+        categoryPercentage: 0.78,
+        maxBarThickness: 36,
       })),
     },
     options: {
       responsive: true,
-      scales: { x: { stacked: true }, y: { stacked: true } },
+      maintainAspectRatio: false,
+      interaction: VT_CHART_INTERACTION,
+      plugins: {
+        tooltip: { mode: "index", intersect: false },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          ticks: {
+            callback(value) {
+              return vtShortDates(labels)[value] || labels[value] || value;
+            },
+          },
+        },
+        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+      },
     },
   };
 }
@@ -125,10 +208,11 @@ const VT_TOTAL_CHART_COLORS = {
 };
 
 function vtRenderCharts(trend) {
+  const labels = trend.dates || [];
   vtMakeChart("vtTotalChart", {
     type: "line",
     data: {
-      labels: trend.dates,
+      labels,
       datasets: Object.entries({
         总问题数: trend.total_issues,
         已解决: trend.resolved,
@@ -140,19 +224,23 @@ function vtRenderCharts(trend) {
         borderColor: VT_TOTAL_CHART_COLORS[label],
         backgroundColor: VT_TOTAL_CHART_COLORS[label],
         fill: false,
+        borderWidth: 2,
+        pointRadius: vtPointRadius(labels),
+        pointHoverRadius: vtPointRadius(labels) + 2,
         tension: 0.2,
       })),
     },
-    options: { responsive: true },
+    options: vtLineOptions(labels),
   });
   vtMakeChart("vtDeptChart", {
     type: "line",
-    data: { labels: trend.dates, datasets: vtLineDatasets(trend.department_trends || {}) },
-    options: { responsive: true },
+    data: { labels, datasets: vtLineDatasets(trend.department_trends || {}) },
+    options: vtLineOptions(labels),
   });
   const latestDepts = trend.latest?.department_counts || {};
+  const latestDeptTotal = Object.values(latestDepts).reduce((sum, value) => sum + Number(value || 0), 0);
   vtMakeChart("vtDeptPie", {
-    type: "pie",
+    type: "doughnut",
     data: {
       labels: Object.keys(latestDepts),
       datasets: [
@@ -162,10 +250,18 @@ function vtRenderCharts(trend) {
         },
       ],
     },
-    options: { responsive: true },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "62%",
+      plugins: {
+        centerText: { text: String(latestDeptTotal) },
+      },
+    },
+    plugins: [vtCenterTextPlugin],
   });
-  vtMakeChart("vtStatusChart", vtStackedBarConfig(trend.dates, trend.status_trends || {}));
-  vtMakeChart("vtReqChart", vtStackedBarConfig(trend.dates, trend.requirement_status_trends || {}));
+  vtMakeChart("vtStatusChart", vtStackedBarConfig(labels, trend.status_trends || {}));
+  vtMakeChart("vtReqChart", vtStackedBarConfig(labels, trend.requirement_status_trends || {}));
 }
 
 async function vtRefreshDetail() {
