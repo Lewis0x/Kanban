@@ -165,3 +165,78 @@ version_tracking:
 - 图表卡：canvas 固定 260px 视觉高度，关闭 Chart.js 默认宽高比，避免环形图把同一行折线卡片拉出大片空白。
 - 堆叠柱：段间使用白色 2px 分隔、圆角、限制柱宽和柱占比，避免类目多时糊成一整块。
 - 当前部门分布：饼图升级为环形图，中心显示当日总数；配色仍使用已验证的固定暖色序列。
+
+---
+
+# 附：版本驾驶舱（2026-07-09，趋势 tab 二期）
+
+目标：把「版本趋势」从统计展示升级为版本管理驾驶舱。范围 = 前文讨论的 1+2+3+4+5+6（收敛主图、净流量、守恒缺口、覆盖率口径、KPI+里程碑、图表口径调整）；老化/Reopen 监控留三期。
+
+## 后端：`/api/version_tracking/insights?version=X&days=N`
+
+新增分析函数（app/version_tracking.py 纯函数）+ 一个只读端点，与 /trend 并存（/trend 保持兼容不动）：
+
+```json
+{
+  "version": "…", "dates": ["07-08 全序列"],
+  "open_remaining": [24, 39],
+  "unclassified": [9, 20],
+  "stacked_status": {"resolved": [...], "in_progress": [...], "todo": [...], "other": [...]},
+  "status_bucket_trends": {"待处理": [...], "进行中": [...], "审核中": [...], "已解决": [...], "其他": [...]},
+  "dept_open_trends": {"算法组": [...], "DB组": [...]},
+  "dept_open_latest": {"算法组": 12},
+  "requirement_pct_trends": {"UNCOVERED": [82.9, ...], "NOK": [...]},
+  "flow": [{"date": "2026-07-09", "inflow": 18, "outflow": 3, "added": ["Z-1"], "removed": [], "resolved_new": ["Z-2"]}],
+  "forecast": {"slope_per_day": 15.0, "eta_date": null, "diverging": true, "window_days": 7},
+  "kpis": {"open": 39, "net_change": 15, "resolution_rate": 52.4, "coverage_rate": 17.1,
+            "milestone_name": null, "days_to_milestone": null},
+  "milestones": [{"name": "RC", "date": "2026-08-15"}]
+}
+```
+
+语义定义（都有单测）：
+- `open_remaining[i]` = total − resolved（resolved 按 status_mapping done 桶）
+- `unclassified[i]` = total − (resolved+in_progress+todo)，≥0
+- 集合差（相邻快照 issues_detail 的 key 集）：`added` = 今日有昨日无；`removed` = 昨日有今日无（昨日未解决的才计入 outflow）；`resolved_new` = 两日都在且昨日非 done、今日 done；`inflow` = added 中今日非 done 的条数；`outflow` = resolved_new 条数 + removed 中昨日非 done 条数。首日无 flow 条目。
+- `forecast`：对最近 min(7, N) 天的 open_remaining 做线性拟合；slope ≥ 0 → diverging=true、eta null；slope < 0 → eta = 末日 + open/|slope|（四舍五入天）。快照 <2 天 → 整个 forecast 为 null。
+- `coverage_rate` = (total − Σ uncovered 状态) / total × 100；uncovered 状态集来自配置 `uncovered_requirement_statuses`（默认 ["UNCOVERED", "未设置"]）。
+- `dept_open_*`：按 issues_detail 逐条（status 非 done 桶）按部门计数。
+- 状态桶：todo→待处理 / in_progress→进行中 / review→审核中 / done→已解决 / 未匹配→其他。
+- 里程碑：配置 `version_tracking.milestones`（map：版本名 → [{name, date: YYYY-MM-DD}]）；kpis 取未来最近一个；无配置 → null。
+
+## 配置新增（example 加注释示例；本地 yaml 同步，不提交）
+
+```yaml
+version_tracking:
+  uncovered_requirement_statuses: [UNCOVERED, 未设置]
+  milestones:
+    "ZWCAD2026 2.0":
+      - {name: RC, date: 2026-08-15}   # 示例，用户自填真实日期
+```
+
+同时本地 status_mapping 补：已接受/等待冲刺 → todo；安装配置更新/确认中 → in_progress（example 同步注释）。「其他」桶仍保留兜底。
+
+## 前端：趋势 tab 重排（自上而下）
+
+1. **KPI 行**（5 张 stat 卡，暖主题样式，数字 tabular-nums 大号）：当前未解决 / 今日净变化（正=红↑ 负=绿↓）/ 解决率% / 验证覆盖率% / 距<里程碑>天数（无里程碑则隐藏此卡）。
+2. **图① 构成守恒堆叠面积**（替换现总量折线）：已解决/进行中/待处理/其他 四层 stacked area（fill:true, stacked y），面积和=总量，缺口无处藏身。色：绿/琥珀/灰/#C2588F 淡化。
+3. **图② 未解决余量与外推**（新）：open_remaining 实线（--accent）+ 外推虚线段（borderDash, 从末点延伸到 eta 或 +7 天）；diverging 时虚线用 #A63D40 且卡标题右侧给「⚠ 发散」徽标（HTML）。
+4. **图③ 每日净流量**（新）：双向柱，+inflow（#A63D40）向上、−outflow（#4F8A3D）向下，tooltip 列出 added/removed/resolved_new 各自数量与前 5 个 key。
+5. **图④ 部门未解决趋势**（替换原部门趋势口径）：dept_open_trends 多折线，沿用 VT_COLORS。
+6. **图⑤ 未解决按部门**（环形图改口径）：dept_open_latest，中心数字=当前未解决。
+7. **图⑥ 状态大类分布**：status_bucket_trends 5 桶堆叠柱（沿用白缝圆角规格），tooltip afterBody 列该桶当日原始状态明细（用 /trend 已有 status_trends 计算，前端合成）。
+8. **图⑦ 需求状态占比**：requirement_pct_trends 100% 堆叠柱，y 轴 0-100%，tooltip 同显绝对值。
+9. 时间轴里程碑：有里程碑且落在轴范围内时，用 Chart.js 内联 annotation 插件（自写 afterDraw 竖线+顶部文字，不引第三方库）画垂直虚线。
+
+数据来源：页面同时请求 /trend（复用现有）与 /insights（新），失败降级：insights 404/500 时保留旧图集不至于白屏。
+
+## 测试
+
+- 分析函数 ≈12 个用例（含单快照、发散/收敛外推、added-as-done、removed-was-done 边界、unclassified 非负）。
+- 配置解析 2 个（milestones、uncovered 列表默认值）。
+- insights 路由 3 个（200 结构、无快照 404、未知版本 400）。
+- UI 契约测试补 KPI 行与新 canvas id。
+
+## 实施方式
+
+两批 Sonnet 子 agent（后端 → 前端），只在 feature/version-cockpit 分支操作，禁 checkout/merge/push；每批完成后主会话核实分支与 HEAD 再审 diff。
