@@ -292,6 +292,28 @@ def create_app(
             return jsonify({"error": "No snapshots for this version. Collect first."}), 404
         return jsonify(trend)
 
+    @app.get("/api/version_tracking/insights")
+    def api_vt_insights():
+        version = (request.args.get("version") or "").strip()
+        runtime_cfg = get_runtime_config() or {}
+        vt_cfg = runtime_cfg.get("version_tracking") or {}
+        if version not in (vt_cfg.get("target_versions") or []):
+            return jsonify({"error": "unknown version"}), 400
+        try:
+            days = int(request.args.get("days") or vt_cfg.get("trend_days", 30))
+        except ValueError:
+            return jsonify({"error": "days must be an integer"}), 400
+        insights = version_tracking.build_insights(
+            vt_dir,
+            version,
+            days=days,
+            status_mapping=runtime_cfg.get("status_mapping") or {},
+            vt_cfg=vt_cfg,
+        )
+        if not insights["dates"]:
+            return jsonify({"error": "No snapshots for this version. Collect first."}), 404
+        return jsonify(insights)
+
     @app.get("/api/version_tracking/snapshot")
     def api_vt_snapshot():
         version = (request.args.get("version") or "").strip()

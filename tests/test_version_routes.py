@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from app import version_tracking as vt
 from app.jira_client import JiraClientError
 from app.main import create_app
 
@@ -131,3 +132,64 @@ def test_versions_endpoint_empty_when_unconfigured(tmp_path):
     response = app.test_client().get("/api/version_tracking/versions")
     assert response.status_code == 200
     assert response.get_json()["versions"] == []
+
+
+def make_insights_snapshot(date, total, status_counts, department_counts, requirement_status_counts, issues_detail):
+    return {
+        "version": "ZWCAD2026 2.0",
+        "date": date,
+        "collected_at": f"{date}T10:00:00+08:00",
+        "jql": "project = ZWCAD",
+        "total_issues": total,
+        "status_counts": status_counts,
+        "department_counts": department_counts,
+        "requirement_status_counts": requirement_status_counts,
+        "issues_detail": issues_detail,
+    }
+
+
+def test_insights_endpoint_200_structure(vt_client, tmp_path):
+    client, _ = vt_client
+    day1 = make_insights_snapshot(
+        "2026-07-08", 2, {"Open": 1, "Closed": 1}, {"算法组": 2},
+        {"UNCOVERED": 1, "OK": 1},
+        [
+            {"key": "Z-1", "status": "Open", "department": "算法组"},
+            {"key": "Z-2", "status": "Closed", "department": "算法组"},
+        ],
+    )
+    day2 = make_insights_snapshot(
+        "2026-07-09", 3, {"Open": 1, "In Progress": 1, "Closed": 1}, {"算法组": 2, "DB组": 1},
+        {"UNCOVERED": 1, "OK": 2},
+        [
+            {"key": "Z-1", "status": "Closed", "department": "算法组"},
+            {"key": "Z-2", "status": "Closed", "department": "算法组"},
+            {"key": "Z-3", "status": "In Progress", "department": "DB组"},
+        ],
+    )
+    vt.save_snapshot(tmp_path / "vt", day1)
+    vt.save_snapshot(tmp_path / "vt", day2)
+
+    response = client.get("/api/version_tracking/insights?version=ZWCAD2026%202.0&days=30")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["version"] == "ZWCAD2026 2.0"
+    assert payload["dates"] == ["2026-07-08", "2026-07-09"]
+    assert payload["open_remaining"] == [1, 2]
+    assert len(payload["flow"]) == 1  # 首日无 flow 条目
+    assert payload["flow"][0]["added"] == ["Z-3"]
+    assert payload["kpis"]["open"] == 2
+    assert "status_bucket_trends" in payload
+    assert "dept_open_trends" in payload
+
+
+def test_insights_endpoint_404_without_snapshots(vt_client):
+    client, _ = vt_client
+    response = client.get("/api/version_tracking/insights?version=ZWCAD2026%202.0")
+    assert response.status_code == 404
+
+
+def test_insights_endpoint_400_unknown_version(vt_client):
+    client, _ = vt_client
+    response = client.get("/api/version_tracking/insights?version=NOPE")
+    assert response.status_code == 400
