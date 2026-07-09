@@ -180,12 +180,36 @@
     <p id="vtEmptyHint" class="status-text hidden" style="padding: 0 16px;">
       未配置目标版本：请在 config/jira_auth.yaml 的 version_tracking.target_versions 中添加版本后重启。
     </p>
+    <section class="vt-kpi-row" id="vtKpiRow">
+      <div class="kpi-card">
+        <span class="kpi-label">当前未解决</span>
+        <div class="kpi-value" id="vtKpiOpen">-</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">今日净变化</span>
+        <div class="kpi-value" id="vtKpiNet">-</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">解决率</span>
+        <div class="kpi-value" id="vtKpiRate">-</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">验证覆盖率</span>
+        <div class="kpi-value" id="vtKpiCoverage">-</div>
+      </div>
+      <div class="kpi-card hidden" id="vtKpiMilestoneCard">
+        <span class="kpi-label" id="vtKpiMilestoneLabel">距里程碑</span>
+        <div class="kpi-value" id="vtKpiMilestone">-</div>
+      </div>
+    </section>
     <section class="trend-charts">
-      <div class="chart-box"><h3>总量与解决进度</h3><canvas id="vtTotalChart"></canvas></div>
-      <div class="chart-box"><h3>部门趋势</h3><canvas id="vtDeptChart"></canvas></div>
-      <div class="chart-box"><h3>当前部门分布</h3><canvas id="vtDeptPie"></canvas></div>
+      <div class="chart-box"><h3>构成守恒（堆叠面积）</h3><canvas id="vtTotalChart"></canvas></div>
+      <div class="chart-box"><h3>未解决余量与外推 <span id="vtBurnBadge" class="hidden burn-badge">⚠ 发散</span></h3><canvas id="vtBurnChart"></canvas></div>
+      <div class="chart-box"><h3>每日净流量</h3><canvas id="vtFlowChart"></canvas></div>
+      <div class="chart-box"><h3>部门未解决趋势</h3><canvas id="vtDeptChart"></canvas></div>
+      <div class="chart-box"><h3>未解决按部门</h3><canvas id="vtDeptPie"></canvas></div>
       <div class="chart-box"><h3>状态分布</h3><canvas id="vtStatusChart"></canvas></div>
-      <div class="chart-box"><h3>需求状态分布</h3><canvas id="vtReqChart"></canvas></div>
+      <div class="chart-box"><h3>需求状态占比</h3><canvas id="vtReqChart"></canvas></div>
     </section>
     <section class="trend-detail">
       <h3>当日明细 <select id="vtDateSelect"></select></h3>

@@ -39,3 +39,52 @@ def test_trend_chart_cards_use_stable_canvas_height():
     assert "maintainAspectRatio: false" in js
     assert ".chart-box canvas" in css
     assert "height: 260px !important" in css
+
+
+def test_version_cockpit_kpi_row_present():
+    html = read_text("templates/index.html")
+    css = read_text("static/styles.css")
+    js = read_text("static/trend.js")
+
+    for kpi_id in ("vtKpiOpen", "vtKpiNet", "vtKpiRate", "vtKpiCoverage", "vtKpiMilestone"):
+        assert f'id="{kpi_id}"' in html
+
+    assert 'class="kpi-card hidden" id="vtKpiMilestoneCard"' in html
+    assert ".vt-kpi-row" in css
+    assert ".kpi-value.kpi-bad" in css
+    assert ".kpi-value.kpi-good" in css
+    assert "vtFillKpis" in js
+    assert "insights.kpis" in js
+
+
+def test_version_cockpit_new_charts_present():
+    html = read_text("templates/index.html")
+    js = read_text("static/trend.js")
+    css = read_text("static/styles.css")
+
+    assert 'id="vtBurnChart"' in html
+    assert 'id="vtFlowChart"' in html
+    assert 'id="vtBurnBadge" class="hidden burn-badge"' in html
+    assert ".burn-badge" in css
+
+    assert "vtRenderBurnChart" in js
+    assert "vtRenderFlowChart" in js
+    assert "vtRenderInsightCharts" in js
+    assert "vtRenderLegacyCharts" in js
+    assert "vtMilestoneAnnotationPlugin" in js
+
+
+def test_version_cockpit_doughnut_center_uses_kpi_open():
+    js = read_text("static/trend.js")
+
+    assert "function vtRenderDeptPie(deptLatest, openTotal)" in js
+    assert "centerText: { text: String(openTotal ?? 0) }" in js
+    assert "vtRenderDeptPie(insights.dept_open_latest || {}, insights.kpis?.open)" in js
+
+
+def test_version_cockpit_trend_and_insights_requested_in_parallel():
+    js = read_text("static/trend.js")
+
+    assert "Promise.all" in js
+    assert "/api/version_tracking/insights" in js
+    assert "console.warn" in js

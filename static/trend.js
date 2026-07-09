@@ -20,6 +20,14 @@ const vtElements = {
   emptyHint: document.getElementById("vtEmptyHint"),
   dateSelect: document.getElementById("vtDateSelect"),
   detailBody: document.querySelector("#vtDetailTable tbody"),
+  kpiOpen: document.getElementById("vtKpiOpen"),
+  kpiNet: document.getElementById("vtKpiNet"),
+  kpiRate: document.getElementById("vtKpiRate"),
+  kpiCoverage: document.getElementById("vtKpiCoverage"),
+  kpiMilestoneCard: document.getElementById("vtKpiMilestoneCard"),
+  kpiMilestoneLabel: document.getElementById("vtKpiMilestoneLabel"),
+  kpiMilestone: document.getElementById("vtKpiMilestone"),
+  burnBadge: document.getElementById("vtBurnBadge"),
 };
 
 const vtState = {
@@ -105,6 +113,7 @@ function vtClearCharts() {
   vtState.charts = {};
   vtElements.detailBody.innerHTML = "";
   vtElements.dateSelect.innerHTML = "";
+  vtResetKpis();
 }
 
 function vtMakeChart(canvasId, config) {
@@ -112,6 +121,51 @@ function vtMakeChart(canvasId, config) {
     vtState.charts[canvasId].destroy();
   }
   vtState.charts[canvasId] = new Chart(document.getElementById(canvasId), config);
+}
+
+function vtDestroyChart(canvasId) {
+  if (vtState.charts[canvasId]) {
+    vtState.charts[canvasId].destroy();
+    delete vtState.charts[canvasId];
+  }
+}
+
+function vtResetKpis() {
+  [vtElements.kpiOpen, vtElements.kpiNet, vtElements.kpiRate, vtElements.kpiCoverage, vtElements.kpiMilestone].forEach(
+    (el) => {
+      if (el) el.textContent = "-";
+    }
+  );
+  vtElements.kpiNet?.classList.remove("kpi-bad", "kpi-good");
+  vtElements.kpiMilestoneCard?.classList.add("hidden");
+  vtElements.burnBadge?.classList.add("hidden");
+}
+
+function vtFormatSigned(value) {
+  const num = Number(value) || 0;
+  return num > 0 ? `+${num}` : `${num}`;
+}
+
+// kpis: /insights 的 kpis 字段（open/net_change/resolution_rate/coverage_rate/milestone_name/days_to_milestone）
+function vtFillKpis(kpis) {
+  if (!kpis) {
+    vtResetKpis();
+    return;
+  }
+  vtElements.kpiOpen.textContent = String(kpis.open ?? 0);
+  const net = kpis.net_change ?? 0;
+  vtElements.kpiNet.textContent = vtFormatSigned(net);
+  vtElements.kpiNet.classList.toggle("kpi-bad", net > 0);
+  vtElements.kpiNet.classList.toggle("kpi-good", net < 0);
+  vtElements.kpiRate.textContent = `${kpis.resolution_rate ?? 0}%`;
+  vtElements.kpiCoverage.textContent = `${kpis.coverage_rate ?? 0}%`;
+  if (kpis.milestone_name && kpis.days_to_milestone !== null && kpis.days_to_milestone !== undefined) {
+    vtElements.kpiMilestoneCard.classList.remove("hidden");
+    vtElements.kpiMilestoneLabel.textContent = `距「${kpis.milestone_name}」`;
+    vtElements.kpiMilestone.textContent = `${kpis.days_to_milestone}天`;
+  } else {
+    vtElements.kpiMilestoneCard.classList.add("hidden");
+  }
 }
 
 function vtShortDates(labels) {
@@ -207,7 +261,11 @@ const VT_TOTAL_CHART_COLORS = {
   待处理: "#87867F",
 };
 
-function vtRenderCharts(trend) {
+// 降级渲染：/insights 拿不到时回退到 /trend 原有口径，保证页面不白屏（DESIGN.md 附：版本驾驶舱 §前端）
+function vtRenderLegacyCharts(trend) {
+  vtResetKpis();
+  vtDestroyChart("vtBurnChart");
+  vtDestroyChart("vtFlowChart");
   const labels = trend.dates || [];
   vtMakeChart("vtTotalChart", {
     type: "line",
@@ -264,6 +322,372 @@ function vtRenderCharts(trend) {
   vtMakeChart("vtReqChart", vtStackedBarConfig(labels, trend.requirement_status_trends || {}));
 }
 
+// 里程碑竖线：afterDraw 内联插件（不引第三方 annotation 库），挂到 vtTotalChart / vtBurnChart
+function vtMilestoneAnnotationPlugin(milestones) {
+  return {
+    id: "vtMilestoneLines",
+    afterDraw(chart) {
+      if (!milestones || !milestones.length) return;
+      const { ctx, chartArea, scales } = chart;
+      const xScale = scales.x;
+      const labels = chart.data.labels || [];
+      milestones.forEach((milestone) => {
+        const idx = labels.indexOf(milestone.date);
+        if (idx === -1) return;
+        const x = xScale.getPixelForValue(idx);
+        if (x < chartArea.left || x > chartArea.right) return;
+        ctx.save();
+        ctx.strokeStyle = "#A63D40";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#A63D40";
+        ctx.font = '11px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillText(milestone.name || "", x, Math.max(chartArea.top - 4, 10));
+        ctx.restore();
+      });
+    },
+  };
+}
+
+// 图①：构成守恒堆叠面积（已解决/进行中/待处理/其他），沿用 vtLineOptions 轴与交互规格 + y 轴 stacked
+const VT_STACKED_STATUS_SERIES = [
+  { key: "resolved", label: "已解决", color: "#4F8A3D" },
+  { key: "in_progress", label: "进行中", color: "#B8860B" },
+  { key: "todo", label: "待处理", color: "#87867F" },
+  { key: "other", label: "其他", color: "#C2588F" },
+];
+
+function vtRenderTotalChart(labels, stackedStatus, milestonePlugin) {
+  const options = vtLineOptions(labels);
+  options.scales.x.stacked = true;
+  options.scales.y.stacked = true;
+  vtMakeChart("vtTotalChart", {
+    type: "line",
+    data: {
+      labels,
+      datasets: VT_STACKED_STATUS_SERIES.map(({ key, label, color }) => ({
+        label,
+        data: stackedStatus[key] || [],
+        borderColor: color,
+        backgroundColor: `${color}40`,
+        fill: true,
+        borderWidth: 2,
+        pointRadius: vtPointRadius(labels),
+        pointHoverRadius: vtPointRadius(labels) + 2,
+        tension: 0.2,
+      })),
+    },
+    options,
+    plugins: [milestonePlugin],
+  });
+}
+
+// 图②：未解决余量 + 外推虚线（diverging=true 时线色转警示红并亮 vtBurnBadge）
+function vtBuildBurnLabels(dates, forecast) {
+  const labels = dates.slice();
+  if (!forecast) return labels;
+  const lastDate = new Date(`${dates[dates.length - 1]}T00:00:00`);
+  let extraDays = 0;
+  if (forecast.diverging) {
+    extraDays = 7;
+  } else if (forecast.eta_date) {
+    const etaDate = new Date(`${forecast.eta_date}T00:00:00`);
+    extraDays = Math.max(0, Math.round((etaDate - lastDate) / 86400000));
+  }
+  for (let i = 1; i <= extraDays; i += 1) {
+    const d = new Date(lastDate);
+    d.setDate(d.getDate() + i);
+    labels.push(d.toISOString().slice(0, 10));
+  }
+  return labels;
+}
+
+function vtRenderBurnChart(dates, openRemaining, forecast, milestonePlugin) {
+  const labels = vtBuildBurnLabels(dates, forecast);
+  const actualData = dates.map((_, i) => openRemaining[i] ?? null);
+  while (actualData.length < labels.length) actualData.push(null);
+
+  const datasets = [
+    {
+      label: "未解决余量",
+      data: actualData,
+      borderColor: "#C96442",
+      backgroundColor: "#C96442",
+      borderWidth: 2,
+      pointRadius: vtPointRadius(dates),
+      pointHoverRadius: vtPointRadius(dates) + 2,
+      fill: false,
+      tension: 0.2,
+    },
+  ];
+
+  const diverging = !!(forecast && forecast.diverging);
+  if (forecast && labels.length > dates.length) {
+    const extraDays = labels.length - dates.length;
+    const lastOpen = openRemaining[openRemaining.length - 1] ?? 0;
+    const endValue = diverging ? Math.max(0, lastOpen + forecast.slope_per_day * extraDays) : 0;
+    const forecastData = labels.map((_, i) => {
+      if (i === dates.length - 1) return lastOpen;
+      if (i === labels.length - 1) return endValue;
+      return null;
+    });
+    datasets.push({
+      label: "外推",
+      data: forecastData,
+      borderColor: diverging ? "#A63D40" : "#C96442",
+      backgroundColor: diverging ? "#A63D40" : "#C96442",
+      borderWidth: 2,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      fill: false,
+      spanGaps: true,
+      tension: 0,
+    });
+  }
+
+  vtElements.burnBadge?.classList.toggle("hidden", !diverging);
+
+  vtMakeChart("vtBurnChart", {
+    type: "line",
+    data: { labels, datasets },
+    options: vtLineOptions(labels),
+    plugins: [milestonePlugin],
+  });
+}
+
+// 图③：每日净流量双向柱（inflow 向上 #A63D40 / outflow 取负向下 #4F8A3D），tooltip 列 added/removed/resolved_new
+function vtFlowListLine(label, keys) {
+  const list = keys || [];
+  return `${label}(${list.length}): ${list.slice(0, 5).join(", ") || "-"}`;
+}
+
+function vtRenderFlowChart(flow) {
+  const labels = flow.map((entry) => entry.date);
+  vtMakeChart("vtFlowChart", {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "流入",
+          data: flow.map((entry) => entry.inflow || 0),
+          backgroundColor: "#A63D40",
+          borderRadius: 4,
+          maxBarThickness: 36,
+        },
+        {
+          label: "流出",
+          data: flow.map((entry) => -(entry.outflow || 0)),
+          backgroundColor: "#4F8A3D",
+          borderRadius: 4,
+          maxBarThickness: 36,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: VT_CHART_INTERACTION,
+      plugins: {
+        tooltip: {
+          mode: "index",
+          intersect: false,
+          callbacks: {
+            afterBody(items) {
+              const idx = items[0]?.dataIndex;
+              const entry = flow[idx];
+              if (!entry) return [];
+              return [
+                vtFlowListLine("新增", entry.added),
+                vtFlowListLine("移出", entry.removed),
+                vtFlowListLine("新解决", entry.resolved_new),
+              ];
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: {
+            callback(value) {
+              return vtShortDates(labels)[value] || labels[value] || value;
+            },
+          },
+        },
+        y: { ticks: { precision: 0 } },
+      },
+    },
+  });
+}
+
+// 图⑤：未解决按部门（环形图），中心数字改用 kpis.open（当前未解决），不再是部门加总
+function vtRenderDeptPie(deptLatest, openTotal) {
+  const labels = Object.keys(deptLatest || {});
+  vtMakeChart("vtDeptPie", {
+    type: "doughnut",
+    data: {
+      labels,
+      datasets: [
+        {
+          data: labels.map((key) => deptLatest[key] ?? 0),
+          backgroundColor: labels.map((_, i) => VT_COLORS[i % VT_COLORS.length]),
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "62%",
+      plugins: {
+        centerText: { text: String(openTotal ?? 0) },
+      },
+    },
+    plugins: [vtCenterTextPlugin],
+  });
+}
+
+// 图⑥：状态大类分布（5 桶固定色），tooltip afterBody 列该日原始状态明细（/trend 的 status_trends）
+const VT_STATUS_BUCKET_ORDER = ["待处理", "进行中", "审核中", "已解决", "其他"];
+const VT_STATUS_BUCKET_COLORS = {
+  待处理: "#87867F",
+  进行中: "#B8860B",
+  审核中: "#7C5CBF",
+  已解决: "#4F8A3D",
+  其他: "#C2588F",
+};
+
+function vtRenderStatusBucketChart(labels, bucketTrends, rawStatusTrends) {
+  vtMakeChart("vtStatusChart", {
+    type: "bar",
+    data: {
+      labels,
+      datasets: VT_STATUS_BUCKET_ORDER.map((name) => ({
+        label: name,
+        data: bucketTrends[name] || [],
+        backgroundColor: VT_STATUS_BUCKET_COLORS[name],
+        borderColor: "#FFFFFF",
+        borderWidth: 2,
+        borderSkipped: false,
+        borderRadius: 4,
+        barPercentage: 0.72,
+        categoryPercentage: 0.78,
+        maxBarThickness: 36,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: VT_CHART_INTERACTION,
+      plugins: {
+        tooltip: {
+          mode: "index",
+          intersect: false,
+          callbacks: {
+            afterBody(items) {
+              const idx = items[0]?.dataIndex;
+              if (idx === undefined) return [];
+              const lines = ["原始状态："];
+              Object.entries(rawStatusTrends || {}).forEach(([status, values]) => {
+                const count = values[idx] || 0;
+                if (count) lines.push(`  ${status}: ${count}`);
+              });
+              return lines;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          ticks: {
+            callback(value) {
+              return vtShortDates(labels)[value] || labels[value] || value;
+            },
+          },
+        },
+        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } },
+      },
+    },
+  });
+}
+
+// 图⑦：需求状态占比 100% 堆叠柱，tooltip 同显绝对值（/trend 的 requirement_status_trends）
+function vtRenderReqChart(labels, pctTrends, rawTrends) {
+  vtMakeChart("vtReqChart", {
+    type: "bar",
+    data: {
+      labels,
+      datasets: Object.entries(pctTrends).map(([label, values], index) => ({
+        label,
+        data: values,
+        backgroundColor: VT_COLORS[index % VT_COLORS.length],
+        borderColor: "#FFFFFF",
+        borderWidth: 2,
+        borderSkipped: false,
+        borderRadius: 4,
+        barPercentage: 0.72,
+        categoryPercentage: 0.78,
+        maxBarThickness: 36,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: VT_CHART_INTERACTION,
+      plugins: {
+        tooltip: {
+          mode: "index",
+          intersect: false,
+          callbacks: {
+            label(context) {
+              const idx = context.dataIndex;
+              const raw = (rawTrends[context.dataset.label] || [])[idx] ?? 0;
+              return `${context.dataset.label}: ${context.formattedValue}% (${raw})`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          ticks: {
+            callback(value) {
+              return vtShortDates(labels)[value] || labels[value] || value;
+            },
+          },
+        },
+        y: { stacked: true, beginAtZero: true, max: 100, ticks: { precision: 0, callback: (v) => `${v}%` } },
+      },
+    },
+  });
+}
+
+// 主渲染路径：/insights 可用时的驾驶舱视图（KPI + 7 图 + 里程碑竖线）
+function vtRenderInsightCharts(trend, insights) {
+  const labels = insights.dates || trend.dates || [];
+  const milestonePlugin = vtMilestoneAnnotationPlugin(insights.milestones || []);
+
+  vtFillKpis(insights.kpis || {});
+
+  vtRenderTotalChart(labels, insights.stacked_status || {}, milestonePlugin);
+  vtRenderBurnChart(insights.dates || [], insights.open_remaining || [], insights.forecast, milestonePlugin);
+  vtRenderFlowChart(insights.flow || []);
+  vtMakeChart("vtDeptChart", {
+    type: "line",
+    data: { labels, datasets: vtLineDatasets(insights.dept_open_trends || {}) },
+    options: vtLineOptions(labels),
+  });
+  vtRenderDeptPie(insights.dept_open_latest || {}, insights.kpis?.open);
+  vtRenderStatusBucketChart(labels, insights.status_bucket_trends || {}, trend.status_trends || {});
+  vtRenderReqChart(labels, insights.requirement_pct_trends || {}, trend.requirement_status_trends || {});
+}
+
 async function vtRefreshDetail() {
   const version = vtElements.versionSelect.value;
   const date = vtElements.dateSelect.value;
@@ -292,9 +716,18 @@ async function vtRefreshTrend() {
   const version = vtElements.versionSelect.value;
   if (!version) return;
   const days = vtElements.daysSelect.value;
-  const response = await fetch(
-    `/api/version_tracking/trend?version=${encodeURIComponent(version)}&days=${encodeURIComponent(days)}`
-  );
+  const trendUrl = `/api/version_tracking/trend?version=${encodeURIComponent(version)}&days=${encodeURIComponent(days)}`;
+  const insightsUrl = `/api/version_tracking/insights?version=${encodeURIComponent(version)}&days=${encodeURIComponent(days)}`;
+
+  // /trend 与 /insights 并行请求；insights 失败只 warn 并降级到旧图集，不阻塞/不白屏
+  const [response, insightsResponse] = await Promise.all([
+    fetch(trendUrl),
+    fetch(insightsUrl).catch((err) => {
+      console.warn("version_tracking insights fetch failed", err);
+      return null;
+    }),
+  ]);
+
   if (response.status === 404) {
     vtClearCharts();
     vtElements.lastCollected.textContent = "最近采集：-";
@@ -308,7 +741,24 @@ async function vtRefreshTrend() {
   }
   vtSetHint("");
   const trend = await response.json();
-  vtRenderCharts(trend);
+
+  let insights = null;
+  if (insightsResponse && insightsResponse.ok) {
+    try {
+      insights = await insightsResponse.json();
+    } catch (err) {
+      console.warn("version_tracking insights parse failed", err);
+    }
+  } else if (insightsResponse) {
+    console.warn(`version_tracking insights request failed: HTTP ${insightsResponse.status}`);
+  }
+
+  if (insights) {
+    vtRenderInsightCharts(trend, insights);
+  } else {
+    vtRenderLegacyCharts(trend);
+  }
+
   vtElements.lastCollected.textContent = `最近采集：${trend.latest?.collected_at || "-"}`;
   vtElements.dateSelect.innerHTML = "";
   [...trend.dates].reverse().forEach((date) => {
