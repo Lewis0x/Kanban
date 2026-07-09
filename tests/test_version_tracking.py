@@ -473,11 +473,13 @@ def test_build_insights_full_shape(tmp_path):
     assert flow0["resolved_new"] == ["Z-1"]
     assert flow0["removed"] == []
     assert insights["forecast"] is not None
+    assert insights["kpis"]["total"] == 3
     assert insights["kpis"]["open"] == 2
     assert insights["kpis"]["net_change"] == 1
     assert insights["kpis"]["milestone_name"] == "RC"
     assert insights["kpis"]["days_to_milestone"] == 37
     assert insights["milestones"] == [{"name": "RC", "date": "2026-08-15"}]
+    assert insights["jql"] == "project = ZWCAD"  # 取最新快照的 jql，供前端展示当前筛选条件
 
 
 def test_build_insights_no_snapshots_returns_empty_shape(tmp_path):
@@ -489,5 +491,7 @@ def test_build_insights_no_snapshots_returns_empty_shape(tmp_path):
     assert insights["open_remaining"] == []
     assert insights["flow"] == []
     assert insights["forecast"] is None
+    assert insights["kpis"]["total"] == 0
     assert insights["kpis"]["open"] == 0
     assert insights["kpis"]["milestone_name"] is None
+    assert insights["jql"] is None

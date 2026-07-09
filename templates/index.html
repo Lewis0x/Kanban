@@ -177,10 +177,18 @@
       <span id="vtLastCollected" class="status-text">最近采集：-</span>
       <span id="vtHint" class="status-text"></span>
     </section>
+    <section class="trend-filter-summary">
+      <span class="status-text">当前筛选：<strong id="vtFilterSummary">-</strong></span>
+      <pre id="vtJqlPreview">-</pre>
+    </section>
     <p id="vtEmptyHint" class="status-text hidden" style="padding: 0 16px;">
       未配置目标版本：请在 config/jira_auth.yaml 的 version_tracking.target_versions 中添加版本后重启。
     </p>
     <section class="vt-kpi-row" id="vtKpiRow">
+      <div class="kpi-card">
+        <span class="kpi-label">问题总数</span>
+        <div class="kpi-value" id="vtKpiTotal">-</div>
+      </div>
       <div class="kpi-card">
         <span class="kpi-label">当前未解决</span>
         <div class="kpi-value" id="vtKpiOpen">-</div>

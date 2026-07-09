@@ -20,6 +20,7 @@ const vtElements = {
   emptyHint: document.getElementById("vtEmptyHint"),
   dateSelect: document.getElementById("vtDateSelect"),
   detailBody: document.querySelector("#vtDetailTable tbody"),
+  kpiTotal: document.getElementById("vtKpiTotal"),
   kpiOpen: document.getElementById("vtKpiOpen"),
   kpiNet: document.getElementById("vtKpiNet"),
   kpiRate: document.getElementById("vtKpiRate"),
@@ -28,6 +29,8 @@ const vtElements = {
   kpiMilestoneLabel: document.getElementById("vtKpiMilestoneLabel"),
   kpiMilestone: document.getElementById("vtKpiMilestone"),
   burnBadge: document.getElementById("vtBurnBadge"),
+  filterSummary: document.getElementById("vtFilterSummary"),
+  jqlPreview: document.getElementById("vtJqlPreview"),
 };
 
 const vtState = {
@@ -140,14 +143,29 @@ function vtDestroyChart(canvasId) {
 }
 
 function vtResetKpis() {
-  [vtElements.kpiOpen, vtElements.kpiNet, vtElements.kpiRate, vtElements.kpiCoverage, vtElements.kpiMilestone].forEach(
-    (el) => {
-      if (el) el.textContent = "-";
-    }
-  );
+  [
+    vtElements.kpiTotal,
+    vtElements.kpiOpen,
+    vtElements.kpiNet,
+    vtElements.kpiRate,
+    vtElements.kpiCoverage,
+    vtElements.kpiMilestone,
+  ].forEach((el) => {
+    if (el) el.textContent = "-";
+  });
   vtElements.kpiNet?.classList.remove("kpi-bad", "kpi-good");
   vtElements.kpiMilestoneCard?.classList.add("hidden");
   vtElements.burnBadge?.classList.add("hidden");
+}
+
+// 当前筛选摘要：选中的版本 + 天数窗口 + 最新快照采集时用的原始 JQL（回答"这些数字是在统计什么"）
+function vtRenderFilterSummary(version, days, jql) {
+  if (vtElements.filterSummary) {
+    vtElements.filterSummary.textContent = version ? `${version} · 最近${days}天` : "-";
+  }
+  if (vtElements.jqlPreview) {
+    vtElements.jqlPreview.textContent = jql || "-";
+  }
 }
 
 function vtFormatSigned(value) {
@@ -161,6 +179,7 @@ function vtFillKpis(kpis) {
     vtResetKpis();
     return;
   }
+  vtElements.kpiTotal.textContent = String(kpis.total ?? 0);
   vtElements.kpiOpen.textContent = String(kpis.open ?? 0);
   const net = kpis.net_change ?? 0;
   vtElements.kpiNet.textContent = vtFormatSigned(net);
@@ -752,6 +771,7 @@ async function vtRefreshTrend() {
   if (response.status === 404) {
     vtClearCharts();
     vtElements.lastCollected.textContent = "最近采集：-";
+    vtRenderFilterSummary(version, days, null);
     vtSetHint("该版本暂无快照，请点「采集今日快照」。");
     return;
   }
@@ -779,6 +799,7 @@ async function vtRefreshTrend() {
   } else {
     vtRenderLegacyCharts(trend);
   }
+  vtRenderFilterSummary(version, days, insights?.jql || null);
 
   vtElements.lastCollected.textContent = `最近采集：${trend.latest?.collected_at || "-"}`;
   vtElements.dateSelect.innerHTML = "";

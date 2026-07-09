@@ -495,6 +495,7 @@ def build_insights(
     resolution_rate = round(resolved_now / total_now * 100, 1) if total_now else 0.0
 
     kpis = {
+        "total": total_now,
         "open": open_now,
         "net_change": net_change,
         "resolution_rate": resolution_rate,
@@ -505,6 +506,7 @@ def build_insights(
 
     return {
         "version": version,
+        "jql": snapshots[-1].get("jql") if snapshots else None,
         "dates": dates,
         "open_remaining": open_remaining,
         "unclassified": unclassified,

@@ -410,10 +410,31 @@ td {
   flex-wrap: wrap;
 }
 
-/* 版本驾驶舱：KPI 行（附：版本驾驶舱，2026-07-09） */
+/* 当前筛选摘要：版本+天数窗口+采集用的原始 JQL，与实时看板 #jqlPreview 视觉一致 */
+.trend-filter-summary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 16px 12px;
+  flex-wrap: wrap;
+}
+#vtJqlPreview {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--bg-inset);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  flex: 1;
+  min-width: 240px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* 版本驾驶舱：KPI 行（附：版本驾驶舱，2026-07-09）；auto-fit 让第 6 张卡与隐藏的里程碑卡都能自适应 */
 .vt-kpi-row {
   display: grid;
-  grid-template-columns: repeat(5, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
   padding: 0 16px 12px;
 }
