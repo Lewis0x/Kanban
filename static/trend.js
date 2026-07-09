@@ -46,6 +46,15 @@ const VT_CHART_INTERACTION = {
   intersect: false,
 };
 
+// 堆叠柱只圆化"数据端"：最底层贴基线的下边角、最顶层的上边角；中间层四角为直角
+// （否则每段独立圆角会在拼接缝处出现凹陷/露底，见 dataviz marks-and-anatomy.md「square at the baseline」）
+function vtStackBorderRadius(index, count) {
+  if (count <= 1) return 4;
+  if (index === 0) return { topLeft: 0, topRight: 0, bottomLeft: 4, bottomRight: 4 };
+  if (index === count - 1) return { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 };
+  return 0;
+}
+
 const vtCenterTextPlugin = {
   id: "vtCenterText",
   afterDraw(chart) {
@@ -219,18 +228,21 @@ function vtStackedBarConfig(labels, seriesMap) {
     type: "bar",
     data: {
       labels,
-      datasets: Object.entries(seriesMap).map(([label, values], index) => ({
-        label,
-        data: values,
-        backgroundColor: VT_COLORS[index % VT_COLORS.length],
-        borderColor: "#FFFFFF",
-        borderWidth: 2,
-        borderSkipped: false,
-        borderRadius: 4,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        maxBarThickness: 36,
-      })),
+      datasets: (() => {
+        const entries = Object.entries(seriesMap);
+        return entries.map(([label, values], index) => ({
+          label,
+          data: values,
+          backgroundColor: VT_COLORS[index % VT_COLORS.length],
+          borderColor: "#FFFFFF",
+          borderWidth: 2,
+          borderSkipped: false,
+          borderRadius: vtStackBorderRadius(index, entries.length),
+          barPercentage: 0.72,
+          categoryPercentage: 0.78,
+          maxBarThickness: 24,
+        }));
+      })(),
     },
     options: {
       responsive: true,
@@ -375,12 +387,16 @@ function vtRenderTotalChart(labels, stackedStatus, milestonePlugin) {
         label,
         data: stackedStatus[key] || [],
         borderColor: color,
-        backgroundColor: `${color}40`,
+        // ~55% alpha：堆叠面积各段互不重叠，需要足够不透明才能读成实体色带；
+        // 纯 10% wash 只适合非堆叠/可能重叠的图层（见 dataviz marks-and-anatomy.md）
+        backgroundColor: `${color}8c`,
         fill: true,
         borderWidth: 2,
         pointRadius: vtPointRadius(labels),
         pointHoverRadius: vtPointRadius(labels) + 2,
-        tension: 0.2,
+        // 堆叠面积用直线段：贝塞尔曲线在堆叠场景下会在拐点处越过累加基线，
+        // 造成色带互相"咬入"的渲染瑕疵
+        tension: 0,
       })),
     },
     options,
@@ -569,17 +585,17 @@ function vtRenderStatusBucketChart(labels, bucketTrends, rawStatusTrends) {
     type: "bar",
     data: {
       labels,
-      datasets: VT_STATUS_BUCKET_ORDER.map((name) => ({
+      datasets: VT_STATUS_BUCKET_ORDER.map((name, index) => ({
         label: name,
         data: bucketTrends[name] || [],
         backgroundColor: VT_STATUS_BUCKET_COLORS[name],
         borderColor: "#FFFFFF",
         borderWidth: 2,
         borderSkipped: false,
-        borderRadius: 4,
+        borderRadius: vtStackBorderRadius(index, VT_STATUS_BUCKET_ORDER.length),
         barPercentage: 0.72,
         categoryPercentage: 0.78,
-        maxBarThickness: 36,
+        maxBarThickness: 24,
       })),
     },
     options: {
@@ -625,18 +641,21 @@ function vtRenderReqChart(labels, pctTrends, rawTrends) {
     type: "bar",
     data: {
       labels,
-      datasets: Object.entries(pctTrends).map(([label, values], index) => ({
-        label,
-        data: values,
-        backgroundColor: VT_COLORS[index % VT_COLORS.length],
-        borderColor: "#FFFFFF",
-        borderWidth: 2,
-        borderSkipped: false,
-        borderRadius: 4,
-        barPercentage: 0.72,
-        categoryPercentage: 0.78,
-        maxBarThickness: 36,
-      })),
+      datasets: (() => {
+        const entries = Object.entries(pctTrends);
+        return entries.map(([label, values], index) => ({
+          label,
+          data: values,
+          backgroundColor: VT_COLORS[index % VT_COLORS.length],
+          borderColor: "#FFFFFF",
+          borderWidth: 2,
+          borderSkipped: false,
+          borderRadius: vtStackBorderRadius(index, entries.length),
+          barPercentage: 0.72,
+          categoryPercentage: 0.78,
+          maxBarThickness: 24,
+        }));
+      })(),
     },
     options: {
       responsive: true,
