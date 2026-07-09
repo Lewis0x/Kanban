@@ -435,10 +435,10 @@ td {
   color: var(--ink);
 }
 .kpi-value.kpi-bad {
-  color: #A63D40;
+  color: #E11D48;
 }
 .kpi-value.kpi-good {
-  color: #4F8A3D;
+  color: #059669;
 }
 
 .trend-charts {
@@ -464,7 +464,7 @@ td {
 .burn-badge {
   font-size: 12px;
   font-weight: 600;
-  color: #A63D40;
+  color: #E11D48;
 }
 .chart-box canvas {
   width: 100% !important;

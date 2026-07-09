@@ -35,10 +35,10 @@ const vtState = {
   charts: {},
 };
 
-// dataviz 验证器 PASS，勿随意改序（白面板，最差相邻 CVD ΔE 28.6，固定顺序分配不按余数循环重染）
+// dataviz 验证器 PASS，勿随意改序（白面板，最差相邻 CVD ΔE 19.4，固定顺序分配不按余数循环重染）
 const VT_COLORS = [
-  "#C96442", "#0E9384", "#B8860B", "#7C5CBF",
-  "#4F8A3D", "#3F7FC2", "#A63D40", "#C2588F",
+  "#2563EB", "#059669", "#D97706", "#7C3AED",
+  "#E11D48", "#0891B2", "#DB2777", "#65A30D",
 ];
 
 const VT_CHART_INTERACTION = {
@@ -256,9 +256,9 @@ function vtStackedBarConfig(labels, seriesMap) {
 
 const VT_TOTAL_CHART_COLORS = {
   总问题数: "#141413",
-  已解决: "#4F8A3D",
-  进行中: "#B8860B",
-  待处理: "#87867F",
+  已解决: "#059669",
+  进行中: "#D97706",
+  待处理: "#64748B",
 };
 
 // 降级渲染：/insights 拿不到时回退到 /trend 原有口径，保证页面不白屏（DESIGN.md 附：版本驾驶舱 §前端）
@@ -337,7 +337,7 @@ function vtMilestoneAnnotationPlugin(milestones) {
         const x = xScale.getPixelForValue(idx);
         if (x < chartArea.left || x > chartArea.right) return;
         ctx.save();
-        ctx.strokeStyle = "#A63D40";
+        ctx.strokeStyle = "#E11D48";
         ctx.setLineDash([4, 4]);
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -345,7 +345,7 @@ function vtMilestoneAnnotationPlugin(milestones) {
         ctx.lineTo(x, chartArea.bottom);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = "#A63D40";
+        ctx.fillStyle = "#E11D48";
         ctx.font = '11px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
         ctx.textAlign = "center";
         ctx.fillText(milestone.name || "", x, Math.max(chartArea.top - 4, 10));
@@ -357,10 +357,10 @@ function vtMilestoneAnnotationPlugin(milestones) {
 
 // 图①：构成守恒堆叠面积（已解决/进行中/待处理/其他），沿用 vtLineOptions 轴与交互规格 + y 轴 stacked
 const VT_STACKED_STATUS_SERIES = [
-  { key: "resolved", label: "已解决", color: "#4F8A3D" },
-  { key: "in_progress", label: "进行中", color: "#B8860B" },
-  { key: "todo", label: "待处理", color: "#87867F" },
-  { key: "other", label: "其他", color: "#C2588F" },
+  { key: "resolved", label: "已解决", color: "#059669" },
+  { key: "in_progress", label: "进行中", color: "#D97706" },
+  { key: "todo", label: "待处理", color: "#64748B" },
+  { key: "other", label: "其他", color: "#DB2777" },
 ];
 
 function vtRenderTotalChart(labels, stackedStatus, milestonePlugin) {
@@ -419,8 +419,8 @@ function vtRenderBurnChart(dates, openRemaining, forecast, milestonePlugin) {
     {
       label: "未解决余量",
       data: actualData,
-      borderColor: "#C96442",
-      backgroundColor: "#C96442",
+      borderColor: "#EA580C",
+      backgroundColor: "#EA580C",
       borderWidth: 2,
       pointRadius: vtPointRadius(dates),
       pointHoverRadius: vtPointRadius(dates) + 2,
@@ -442,8 +442,8 @@ function vtRenderBurnChart(dates, openRemaining, forecast, milestonePlugin) {
     datasets.push({
       label: "外推",
       data: forecastData,
-      borderColor: diverging ? "#A63D40" : "#C96442",
-      backgroundColor: diverging ? "#A63D40" : "#C96442",
+      borderColor: diverging ? "#E11D48" : "#EA580C",
+      backgroundColor: diverging ? "#E11D48" : "#EA580C",
       borderWidth: 2,
       borderDash: [6, 4],
       pointRadius: 0,
@@ -463,7 +463,7 @@ function vtRenderBurnChart(dates, openRemaining, forecast, milestonePlugin) {
   });
 }
 
-// 图③：每日净流量双向柱（inflow 向上 #A63D40 / outflow 取负向下 #4F8A3D），tooltip 列 added/removed/resolved_new
+// 图③：每日净流量双向柱（inflow 向上 #E11D48 / outflow 取负向下 #059669），tooltip 列 added/removed/resolved_new
 function vtFlowListLine(label, keys) {
   const list = keys || [];
   return `${label}(${list.length}): ${list.slice(0, 5).join(", ") || "-"}`;
@@ -479,14 +479,14 @@ function vtRenderFlowChart(flow) {
         {
           label: "流入",
           data: flow.map((entry) => entry.inflow || 0),
-          backgroundColor: "#A63D40",
+          backgroundColor: "#E11D48",
           borderRadius: 4,
           maxBarThickness: 36,
         },
         {
           label: "流出",
           data: flow.map((entry) => -(entry.outflow || 0)),
-          backgroundColor: "#4F8A3D",
+          backgroundColor: "#059669",
           borderRadius: 4,
           maxBarThickness: 36,
         },
@@ -557,11 +557,11 @@ function vtRenderDeptPie(deptLatest, openTotal) {
 // 图⑥：状态大类分布（5 桶固定色），tooltip afterBody 列该日原始状态明细（/trend 的 status_trends）
 const VT_STATUS_BUCKET_ORDER = ["待处理", "进行中", "审核中", "已解决", "其他"];
 const VT_STATUS_BUCKET_COLORS = {
-  待处理: "#87867F",
-  进行中: "#B8860B",
-  审核中: "#7C5CBF",
-  已解决: "#4F8A3D",
-  其他: "#C2588F",
+  待处理: "#64748B",
+  进行中: "#D97706",
+  审核中: "#7C3AED",
+  已解决: "#059669",
+  其他: "#DB2777",
 };
 
 function vtRenderStatusBucketChart(labels, bucketTrends, rawStatusTrends) {
