@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,36 @@ def normalize_task_owner_field_id(raw: Any) -> str | None:
     if s.isdigit():
         return f"customfield_{s}"
     return s
+
+
+def _parse_milestones(raw: Any) -> dict[str, list[dict[str, str]]]:
+    """解析 version_tracking.milestones：版本名 → [{name, date: YYYY-MM-DD}]。
+
+    格式非法的条目（缺 name/date、日期非法、非 dict）直接丢弃，不炸整个配置。
+    """
+    milestones: dict[str, list[dict[str, str]]] = {}
+    if not isinstance(raw, dict):
+        return milestones
+    for version_name, entries in raw.items():
+        version_key = str(version_name).strip()
+        if not version_key or not isinstance(entries, list):
+            continue
+        valid_entries: list[dict[str, str]] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            name = str(entry.get("name") or "").strip()
+            date_str = str(entry.get("date") or "").strip()
+            if not name or not date_str:
+                continue
+            try:
+                datetime.strptime(date_str, "%Y-%m-%d")
+            except ValueError:
+                continue
+            valid_entries.append({"name": name, "date": date_str})
+        if valid_entries:
+            milestones[version_key] = valid_entries
+    return milestones
 
 
 def load_config(config_path: str | None = None) -> dict[str, Any]:
@@ -86,12 +117,20 @@ def load_config(config_path: str | None = None) -> dict[str, Any]:
         name_s, dept_s = str(name).strip(), str(dept).strip()
         if name_s and dept_s:
             department_mapping[name_s] = dept_s
+    uncovered_raw = vt_raw.get("uncovered_requirement_statuses")
+    if uncovered_raw is None:
+        uncovered_requirement_statuses = ["UNCOVERED", "未设置"]
+    else:
+        uncovered_requirement_statuses = [str(item).strip() for item in uncovered_raw if str(item).strip()]
+
     version_tracking = {
         "target_versions": [str(v).strip() for v in (vt_raw.get("target_versions") or []) if str(v).strip()],
         "project": str(vt_raw.get("project") or "ZWCAD").strip(),
         "trend_days": int(vt_raw.get("trend_days", 30)),
         "requirement_status_field": normalize_task_owner_field_id(vt_raw.get("requirement_status_field")),
         "department_mapping": department_mapping,
+        "uncovered_requirement_statuses": uncovered_requirement_statuses,
+        "milestones": _parse_milestones(vt_raw.get("milestones")),
     }
 
     return {

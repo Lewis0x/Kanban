@@ -6,6 +6,9 @@ request_timeout_seconds: 30
 # 显式代理（Clash fake-IP DNS 环境必填，端口以实际为准）
 # proxy: http://127.0.0.1:7897
 status_mapping:
+  # 按团队实际 Jira 工作流补充状态名（如「已接受」「等待冲刺」归 todo，
+  # 「安装配置更新」「确认中」归 in_progress）；未匹配到任何桶的状态在
+  # 版本驾驶舱状态大类分布里落入「其他」桶，不影响统计。
   todo:
     - Open
     - To Do
@@ -63,3 +66,9 @@ version_tracking:
   department_mapping:
     陈兴: 算法组
     曹辛笛: DB组
+  # 需求状态中视为"未覆盖"的状态清单（用于版本驾驶舱验证覆盖率计算）；缺省即为此列表
+  uncovered_requirement_statuses: [UNCOVERED, 未设置]
+  # 里程碑（版本名 → [{name, date: YYYY-MM-DD}]），用于驾驶舱 KPI 倒计时；默认无里程碑
+  # milestones:
+  #   "ZWCAD2026 2.0":
+  #     - {name: RC, date: 2026-08-15}   # 示例，用户自填真实日期

@@ -241,6 +241,55 @@ def test_load_config_version_tracking_defaults(tmp_path):
     assert vt["trend_days"] == 30
     assert vt["requirement_status_field"] is None
     assert vt["department_mapping"] == {}
+    assert vt["uncovered_requirement_statuses"] == ["UNCOVERED", "未设置"]
+    assert vt["milestones"] == {}
+
+
+def test_load_config_parses_uncovered_statuses_and_milestones(tmp_path):
+    config_file = tmp_path / "auth.yaml"
+    config_file.write_text(
+        VT_BASE_YAML
+        + """
+version_tracking:
+  uncovered_requirement_statuses: [" UNCOVERED ", "", "未设置", "NOK"]
+  milestones:
+    "ZWCAD2026 2.0":
+      - {name: RC, date: 2026-08-15}
+      - {name: GA, date: 2026-09-01}
+""",
+        encoding="utf-8",
+    )
+    cfg = load_config(str(config_file))
+    vt = cfg["version_tracking"]
+    assert vt["uncovered_requirement_statuses"] == ["UNCOVERED", "未设置", "NOK"]
+    assert vt["milestones"] == {
+        "ZWCAD2026 2.0": [
+            {"name": "RC", "date": "2026-08-15"},
+            {"name": "GA", "date": "2026-09-01"},
+        ]
+    }
+
+
+def test_load_config_milestones_drop_invalid_entries(tmp_path):
+    config_file = tmp_path / "auth.yaml"
+    config_file.write_text(
+        VT_BASE_YAML
+        + """
+version_tracking:
+  milestones:
+    "ZWCAD2026 2.0":
+      - {name: RC, date: "2026-13-40"}
+      - {name: "", date: 2026-08-15}
+      - {date: 2026-08-15}
+      - {name: GA, date: not-a-date}
+      - not-a-dict
+    "EMPTY_VERSION": []
+""",
+        encoding="utf-8",
+    )
+    cfg = load_config(str(config_file))
+    vt = cfg["version_tracking"]
+    assert vt["milestones"] == {}
 
 
 def test_load_config_parses_proxy(tmp_path):
