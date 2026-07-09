@@ -403,7 +403,9 @@ function vtBuildBurnLabels(dates, forecast) {
   for (let i = 1; i <= extraDays; i += 1) {
     const d = new Date(lastDate);
     d.setDate(d.getDate() + i);
-    labels.push(d.toISOString().slice(0, 10));
+    // 不用 toISOString()：本地时区(UTC+8)零点转 UTC 会回退一天，产生重复日期标签
+    const pad = (n) => String(n).padStart(2, "0");
+    labels.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
   }
   return labels;
 }
