@@ -235,6 +235,291 @@ def build_trend_data(
     return trend
 
 
+STATUS_BUCKET_NAMES = ["待处理", "进行中", "审核中", "已解决", "其他"]
+
+
+def classify_status_counts_5bucket(status_counts: dict[str, int], status_mapping: dict[str, list[str]]) -> dict[str, int]:
+    """按看板 status_mapping 把状态计数归为 待处理/进行中/审核中/已解决/其他 五桶（未匹配状态落入「其他」）。"""
+    done = set(status_mapping.get("done") or [])
+    todo = set(status_mapping.get("todo") or [])
+    review = set(status_mapping.get("review") or [])
+    wip = set(status_mapping.get("in_progress") or [])
+    result = {name: 0 for name in STATUS_BUCKET_NAMES}
+    for status, count in (status_counts or {}).items():
+        count = int(count)
+        if status in done:
+            result["已解决"] += count
+        elif status in review:
+            result["审核中"] += count
+        elif status in wip:
+            result["进行中"] += count
+        elif status in todo:
+            result["待处理"] += count
+        else:
+            result["其他"] += count
+    return result
+
+
+def compute_open_remaining(total_issues: list[int], resolved: list[int]) -> list[int]:
+    """未解决余量 = total − resolved（resolved 按 status_mapping done 桶）。"""
+    return [int(total) - int(r) for total, r in zip(total_issues, resolved)]
+
+
+def compute_unclassified(
+    total_issues: list[int], resolved: list[int], in_progress: list[int], todo: list[int]
+) -> list[int]:
+    """未归类数量 = total − (resolved+in_progress+todo)，clamp 到非负。"""
+    result = []
+    for total, r, ip, t in zip(total_issues, resolved, in_progress, todo):
+        result.append(max(0, int(total) - (int(r) + int(ip) + int(t))))
+    return result
+
+
+def compute_dept_open_counts(
+    issues_detail: list[dict[str, Any]], status_mapping: dict[str, list[str]]
+) -> dict[str, int]:
+    """逐条 issues_detail 按部门统计未解决（非 done 桶）数量。"""
+    done = set(status_mapping.get("done") or [])
+    counts: Counter = Counter()
+    for row in issues_detail or []:
+        if row.get("status") in done:
+            continue
+        dept = row.get("department") or "其他"
+        counts[dept] += 1
+    return dict(counts)
+
+
+def compute_requirement_pct(requirement_status_counts: dict[str, int], total: int) -> dict[str, float]:
+    """需求状态占比（百分比，保留 1 位小数）；total=0 时全部为 0.0，避免除零。"""
+    if not total:
+        return {status: 0.0 for status in (requirement_status_counts or {})}
+    return {
+        status: round(int(count) / total * 100, 1) for status, count in (requirement_status_counts or {}).items()
+    }
+
+
+def compute_coverage_rate(
+    requirement_status_counts: dict[str, int], total: int, uncovered_statuses: list[str]
+) -> float:
+    """验证覆盖率 = (total − Σ uncovered 状态) / total × 100；total=0 时返回 0.0。"""
+    if not total:
+        return 0.0
+    uncovered_set = set(uncovered_statuses or [])
+    uncovered_count = sum(
+        int(count) for status, count in (requirement_status_counts or {}).items() if status in uncovered_set
+    )
+    return round((total - uncovered_count) / total * 100, 1)
+
+
+def compute_flow(
+    prev_snapshot: dict[str, Any], curr_snapshot: dict[str, Any], status_mapping: dict[str, list[str]]
+) -> dict[str, Any]:
+    """相邻两个快照 issues_detail 的 key 集合差：added/removed/resolved_new + inflow/outflow 计数。
+
+    - added：今日有昨日无（不过滤）
+    - removed：昨日有今日无，且昨日状态非 done（昨日已 done 的消失不算流出）
+    - resolved_new：两日都在，昨日非 done、今日 done
+    - inflow：added 中今日状态非 done 的条数
+    - outflow：resolved_new 条数 + removed 条数
+    """
+    done = set(status_mapping.get("done") or [])
+    prev_rows = {row["key"]: row for row in (prev_snapshot.get("issues_detail") or []) if row.get("key")}
+    curr_rows = {row["key"]: row for row in (curr_snapshot.get("issues_detail") or []) if row.get("key")}
+    prev_keys = set(prev_rows)
+    curr_keys = set(curr_rows)
+
+    added = sorted(curr_keys - prev_keys)
+    removed = sorted(key for key in (prev_keys - curr_keys) if prev_rows[key].get("status") not in done)
+    resolved_new = sorted(
+        key
+        for key in (prev_keys & curr_keys)
+        if prev_rows[key].get("status") not in done and curr_rows[key].get("status") in done
+    )
+    inflow = sum(1 for key in added if curr_rows[key].get("status") not in done)
+    outflow = len(resolved_new) + len(removed)
+
+    return {
+        "date": curr_snapshot.get("date"),
+        "inflow": inflow,
+        "outflow": outflow,
+        "added": added,
+        "removed": removed,
+        "resolved_new": resolved_new,
+    }
+
+
+def _linear_slope(xs: list[float], ys: list[float]) -> float:
+    n = len(xs)
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    denominator = sum((x - mean_x) ** 2 for x in xs)
+    if denominator == 0:
+        return 0.0
+    numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+    return numerator / denominator
+
+
+def compute_forecast(dates: list[str], open_remaining: list[int]) -> dict[str, Any] | None:
+    """对最近 min(7, N) 天 open_remaining 做线性拟合。快照 <2 天 → None。
+
+    slope ≥ 0 → diverging=True，eta_date=None；slope < 0 → eta_date = 末日 + open/|slope|（四舍五入天）。
+    """
+    n = len(dates)
+    if n < 2:
+        return None
+    window = min(7, n)
+    window_dates = dates[-window:]
+    window_values = [float(v) for v in open_remaining[-window:]]
+    xs = [float(i) for i in range(window)]
+    slope = _linear_slope(xs, window_values)
+    if slope >= 0:
+        return {"slope_per_day": round(slope, 2), "eta_date": None, "diverging": True, "window_days": window}
+    last_open = window_values[-1]
+    days_to_zero = round(last_open / abs(slope))
+    last_date = datetime.strptime(window_dates[-1], "%Y-%m-%d").date()
+    eta_date = (last_date + timedelta(days=days_to_zero)).strftime("%Y-%m-%d")
+    return {"slope_per_day": round(slope, 2), "eta_date": eta_date, "diverging": False, "window_days": window}
+
+
+def select_next_milestone(milestones: list[dict[str, str]], today: date_type) -> dict[str, Any] | None:
+    """从里程碑列表中取「未来最近一个」（日期 >= today），无匹配返回 None。"""
+    upcoming: list[tuple[date_type, dict[str, str]]] = []
+    for milestone in milestones or []:
+        date_str = milestone.get("date")
+        if not date_str:
+            continue
+        try:
+            m_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if m_date >= today:
+            upcoming.append((m_date, milestone))
+    if not upcoming:
+        return None
+    upcoming.sort(key=lambda pair: pair[0])
+    m_date, milestone = upcoming[0]
+    return {
+        "name": milestone.get("name"),
+        "date": milestone.get("date"),
+        "days_to_milestone": (m_date - today).days,
+    }
+
+
+def build_insights(
+    storage_dir: Path | str,
+    version: str,
+    *,
+    days: int,
+    status_mapping: dict[str, list[str]],
+    vt_cfg: dict[str, Any],
+    today: date_type | None = None,
+) -> dict[str, Any]:
+    """组装版本驾驶舱 /insights 端点的完整分析结果（见 DESIGN.md 附：版本驾驶舱）。"""
+    today = today or datetime.now(BEIJING_TZ).date()
+    cutoff = (today - timedelta(days=days)).strftime("%Y-%m-%d")
+    snapshots: list[dict[str, Any]] = []
+    for date_str in list_snapshot_dates(storage_dir, version):
+        if date_str < cutoff:
+            continue
+        snap = load_snapshot(storage_dir, version, date_str)
+        if snap is None:
+            continue
+        snapshots.append(snap)
+
+    dates = [snap["date"] for snap in snapshots]
+    total_issues = [int(snap.get("total_issues", 0)) for snap in snapshots]
+
+    resolved: list[int] = []
+    in_progress: list[int] = []
+    todo: list[int] = []
+    for snap in snapshots:
+        classified = classify_status_counts(snap.get("status_counts") or {}, status_mapping)
+        resolved.append(classified["resolved"])
+        in_progress.append(classified["in_progress"])
+        todo.append(classified["todo"])
+
+    open_remaining = compute_open_remaining(total_issues, resolved)
+    unclassified = compute_unclassified(total_issues, resolved, in_progress, todo)
+    stacked_status = {
+        "resolved": resolved,
+        "in_progress": in_progress,
+        "todo": todo,
+        "other": unclassified,
+    }
+
+    status_bucket_trends: dict[str, list[int]] = {name: [] for name in STATUS_BUCKET_NAMES}
+    for snap in snapshots:
+        bucketed = classify_status_counts_5bucket(snap.get("status_counts") or {}, status_mapping)
+        for name in STATUS_BUCKET_NAMES:
+            status_bucket_trends[name].append(bucketed[name])
+
+    all_depts: set[str] = set()
+    dept_open_per_day: list[dict[str, int]] = []
+    for snap in snapshots:
+        counts = compute_dept_open_counts(snap.get("issues_detail") or [], status_mapping)
+        dept_open_per_day.append(counts)
+        all_depts.update(counts.keys())
+    dept_open_trends = {dept: [day.get(dept, 0) for day in dept_open_per_day] for dept in sorted(all_depts)}
+    dept_open_latest = dict(dept_open_per_day[-1]) if dept_open_per_day else {}
+
+    all_req: set[str] = set()
+    req_pct_per_day: list[dict[str, float]] = []
+    for snap, total in zip(snapshots, total_issues):
+        pct = compute_requirement_pct(snap.get("requirement_status_counts") or {}, total)
+        req_pct_per_day.append(pct)
+        all_req.update(pct.keys())
+    requirement_pct_trends = {
+        req: [day.get(req, 0.0) for day in req_pct_per_day] for req in sorted(all_req)
+    }
+
+    flow: list[dict[str, Any]] = [
+        compute_flow(snapshots[i - 1], snapshots[i], status_mapping) for i in range(1, len(snapshots))
+    ]
+
+    forecast = compute_forecast(dates, open_remaining)
+
+    uncovered_statuses = vt_cfg.get("uncovered_requirement_statuses") or ["UNCOVERED", "未设置"]
+    coverage_rate = (
+        compute_coverage_rate(snapshots[-1].get("requirement_status_counts") or {}, total_issues[-1], uncovered_statuses)
+        if snapshots
+        else 0.0
+    )
+
+    milestones_cfg = (vt_cfg.get("milestones") or {}).get(version) or []
+    milestone = select_next_milestone(milestones_cfg, today)
+
+    open_now = open_remaining[-1] if open_remaining else 0
+    net_change = (open_remaining[-1] - open_remaining[-2]) if len(open_remaining) >= 2 else 0
+    resolved_now = resolved[-1] if resolved else 0
+    total_now = total_issues[-1] if total_issues else 0
+    resolution_rate = round(resolved_now / total_now * 100, 1) if total_now else 0.0
+
+    kpis = {
+        "open": open_now,
+        "net_change": net_change,
+        "resolution_rate": resolution_rate,
+        "coverage_rate": coverage_rate,
+        "milestone_name": milestone["name"] if milestone else None,
+        "days_to_milestone": milestone["days_to_milestone"] if milestone else None,
+    }
+
+    return {
+        "version": version,
+        "dates": dates,
+        "open_remaining": open_remaining,
+        "unclassified": unclassified,
+        "stacked_status": stacked_status,
+        "status_bucket_trends": status_bucket_trends,
+        "dept_open_trends": dept_open_trends,
+        "dept_open_latest": dept_open_latest,
+        "requirement_pct_trends": requirement_pct_trends,
+        "flow": flow,
+        "forecast": forecast,
+        "kpis": kpis,
+        "milestones": milestones_cfg,
+    }
+
+
 def collect_and_save(
     client: Any,
     cfg: dict[str, Any],
