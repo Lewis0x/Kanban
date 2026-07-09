@@ -33,7 +33,7 @@ cd Lewis\Kanban   # 或你的 Kanban 根目录
 
 ### 版本趋势（Version Trend）
 
-「版本趋势」tab 跟踪指定 fixVersion 的问题总量 / 部门 / 状态 / 需求状态随日期变化（数据来自每日快照，存 `storage/version_tracking/`）。
+「版本趋势」tab 跟踪指定 affectedVersion 的问题总量 / 部门 / 状态 / 需求状态随日期变化（口径与实时看板一致；数据来自每日快照，存 `storage/version_tracking/`）。
 
 - 配置：`config/jira_auth.yaml` 的 `version_tracking` 节（见 example 文件）。
 - 页面采集：趋势 tab 点「采集今日快照」（连 JIRA，需确认）。

@@ -30,7 +30,7 @@ def test_version_slug():
 
 
 def test_build_version_jql_escapes_quotes():
-    assert vt.build_version_jql("ZWCAD", 'V "X"') == 'project = ZWCAD AND fixVersion in ("V \\"X\\"")'
+    assert vt.build_version_jql("ZWCAD", 'V "X"') == 'project = ZWCAD AND affectedVersion = "V \\"X\\""'
 
 
 def test_extract_issue_row_custom_field_shapes():
@@ -76,7 +76,7 @@ def test_build_snapshot_counts():
     snap = vt.build_snapshot(
         "ZWCAD2026 2.0",
         issues,
-        jql='project = ZWCAD AND fixVersion in ("ZWCAD2026 2.0")',
+        jql='project = ZWCAD AND affectedVersion = "ZWCAD2026 2.0"',
         task_owner_field="customfield_13100",
         requirement_status_field="customfield_10303",
         department_mapping=DEPT_MAPPING,
@@ -215,7 +215,7 @@ def make_cfg(tmp_path=None):
 def test_collect_and_save_writes_snapshot(tmp_path):
     client = FakeRawClient([make_issue("Z-1", "Open", task_owner="陈兴")])
     snap = vt.collect_and_save(client, make_cfg(), "ZWCAD2026 2.0", storage_dir=tmp_path)
-    assert client.last_jql == 'project = ZWCAD AND fixVersion in ("ZWCAD2026 2.0")'
+    assert client.last_jql == 'project = ZWCAD AND affectedVersion = "ZWCAD2026 2.0"'
     assert "customfield_13100" in client.last_fields
     assert "customfield_10303" in client.last_fields
     assert snap["total_issues"] == 1

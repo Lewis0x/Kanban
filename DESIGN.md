@@ -4,7 +4,7 @@
 
 ## 0. 目标与非目标
 
-**目标**：一个看板 UI 两个 tab——「实时看板」（现有功能原样）+「版本趋势」（指定 fixVersion 的问题总量/部门/状态/需求状态随日期变化 + 当日明细），采集、存储、配置、凭据全部收敛进本项目。
+**目标**：一个看板 UI 两个 tab——「实时看板」（现有功能原样）+「版本趋势」（指定 affectedVersion 的问题总量/部门/状态/需求状态随日期变化 + 当日明细，口径与实时看板 `config.jql_filters` 一致），采集、存储、配置、凭据全部收敛进本项目。
 
 **非目标（本轮不做）**：
 - 不改 `Lewis/jira` 任何文件（双轨过渡，老定时任务照跑；验收后另行归档）。
@@ -34,7 +34,7 @@ tests/test_version_tracking.py, test_version_routes.py, test_migrate.py
   "version": "ZWCAD2026 2.0",
   "date": "2026-07-08",
   "collected_at": "2026-07-08T10:00:00+08:00",
-  "jql": "project = ZWCAD AND fixVersion in (\"ZWCAD2026 2.0\")",
+  "jql": "project = ZWCAD AND affectedVersion = \"ZWCAD2026 2.0\"",
   "total_issues": 123,
   "status_counts": {"Closed": 40},
   "department_counts": {"算法组": 30},
@@ -66,8 +66,8 @@ version_tracking:
 
 ## 4. 采集链路
 
-- **JQL 独立构建**：`project = ZWCAD AND fixVersion in ("X")`，**绕过** `build_search_jql`（否则会被看板 `jql_filters` AND 污染）。`JiraClient` 新增 `get_issues_by_raw_jql(jql, fields)`：分页逻辑与现有方法一致，但不拼配置过滤、fields 可指定、**不拉 changelog**。
-- 采集 fields：`summary, status, assignee, fixVersions` + `task_owner_field` + `requirement_status_field`。
+- **JQL 独立构建**：`project = ZWCAD AND affectedVersion = "X"`（2026-07-09 由 fixVersion 改为 affectedVersion，与实时看板 `config.jql_filters` 同口径，两个 tab 的问题总数才对得上），**绕过** `build_search_jql`（否则会被看板 `jql_filters` AND 污染）。`JiraClient` 新增 `get_issues_by_raw_jql(jql, fields)`：分页逻辑与现有方法一致，但不拼配置过滤、fields 可指定、**不拉 changelog**。
+- 采集 fields：`summary, status, assignee, versions` + `task_owner_field` + `requirement_status_field`。
 - 核心入口 `collect_and_save(cfg, version) -> snapshot`，CLI 与 HTTP 端点共用。
 - CLI：`python scripts/collect_version_snapshot.py [--version X | --all] [--config PATH]`；任一版本失败退出码非零；输出前置 UTF-8 reconfigure（Windows 终端 GBK 问题）。
 

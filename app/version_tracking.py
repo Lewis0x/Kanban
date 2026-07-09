@@ -25,8 +25,10 @@ def version_slug(version: str) -> str:
 
 
 def build_version_jql(project: str, version: str) -> str:
+    """按 affectedVersion 过滤，与实时看板 config.jql_filters 的口径保持一致
+    （不用 fixVersion：那是"目标修复版本"，跟看板统计的是同一批问题才有意义）。"""
     escaped = str(version).replace('"', '\\"')
-    return f'project = {project} AND fixVersion in ("{escaped}")'
+    return f'project = {project} AND affectedVersion = "{escaped}"'
 
 
 def _stringify_custom_value(raw: Any) -> str:
@@ -534,7 +536,7 @@ def collect_and_save(
     if version not in targets:
         raise ValueError(f"Version not in version_tracking.target_versions: {version}")
     jql = build_version_jql(vt_cfg.get("project") or "ZWCAD", version)
-    fields = ["summary", "status", "assignee", "fixVersions"]
+    fields = ["summary", "status", "assignee", "versions"]  # versions = Affects Version/s（对应 JQL 的 affectedVersion）
     task_owner_field = cfg.get("task_owner_field")
     requirement_status_field = vt_cfg.get("requirement_status_field")
     if task_owner_field:
