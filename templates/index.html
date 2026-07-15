@@ -220,7 +220,14 @@
       <div class="chart-box"><h3>需求状态占比</h3><canvas id="vtReqChart"></canvas></div>
     </section>
     <section class="trend-detail">
-      <h3>当日明细 <select id="vtDateSelect"></select></h3>
+      <h3>当日明细 <select id="vtDateSelect"></select> <span id="vtDetailCount" class="status-text"></span></h3>
+      <div class="detail-filters">
+        <select id="vtFilterStatus"><option value="">全部状态</option></select>
+        <select id="vtFilterDept"><option value="">全部部门</option></select>
+        <select id="vtFilterReq"><option value="">全部需求状态</option></select>
+        <select id="vtFilterAssignee"><option value="">全部经办人</option></select>
+        <input id="vtFilterKeyword" placeholder="搜索 key 或摘要" />
+      </div>
       <table id="vtDetailTable">
         <thead>
           <tr>

@@ -20,6 +20,12 @@ const vtElements = {
   emptyHint: document.getElementById("vtEmptyHint"),
   dateSelect: document.getElementById("vtDateSelect"),
   detailBody: document.querySelector("#vtDetailTable tbody"),
+  detailCount: document.getElementById("vtDetailCount"),
+  filterStatus: document.getElementById("vtFilterStatus"),
+  filterDept: document.getElementById("vtFilterDept"),
+  filterReq: document.getElementById("vtFilterReq"),
+  filterAssignee: document.getElementById("vtFilterAssignee"),
+  filterKeyword: document.getElementById("vtFilterKeyword"),
   kpiTotal: document.getElementById("vtKpiTotal"),
   kpiOpen: document.getElementById("vtKpiOpen"),
   kpiNet: document.getElementById("vtKpiNet"),
@@ -36,6 +42,7 @@ const vtElements = {
 const vtState = {
   initialized: false,
   charts: {},
+  detailRows: [],
 };
 
 // dataviz 验证器 PASS，勿随意改序（白面板，最差相邻 CVD ΔE 19.4，固定顺序分配不按余数循环重染）
@@ -123,8 +130,10 @@ function vtSetHint(text) {
 function vtClearCharts() {
   Object.values(vtState.charts).forEach((chart) => chart.destroy());
   vtState.charts = {};
+  vtState.detailRows = [];
   vtElements.detailBody.innerHTML = "";
   vtElements.dateSelect.innerHTML = "";
+  if (vtElements.detailCount) vtElements.detailCount.textContent = "";
   vtResetKpis();
 }
 
@@ -728,17 +737,54 @@ function vtRenderInsightCharts(trend, insights) {
   vtRenderReqChart(labels, insights.requirement_pct_trends || {}, trend.requirement_status_trends || {});
 }
 
-async function vtRefreshDetail() {
-  const version = vtElements.versionSelect.value;
-  const date = vtElements.dateSelect.value;
+function vtRebuildDetailFilterOptions(rows) {
+  const fieldSelects = [
+    [vtElements.filterStatus, "status"],
+    [vtElements.filterDept, "department"],
+    [vtElements.filterReq, "requirement_status"],
+    [vtElements.filterAssignee, "assignee"],
+  ];
+  fieldSelects.forEach(([select, field]) => {
+    if (!select) return;
+    const previous = select.value;
+    const values = [...new Set(rows.map((row) => row[field]).filter((value) => value))].sort();
+    const firstOption = select.options[0];
+    select.innerHTML = "";
+    if (firstOption) select.appendChild(firstOption);
+    values.forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    });
+    select.value = values.includes(previous) ? previous : "";
+  });
+}
+
+function vtApplyDetailFilters() {
+  const statusFilter = vtElements.filterStatus?.value || "";
+  const deptFilter = vtElements.filterDept?.value || "";
+  const reqFilter = vtElements.filterReq?.value || "";
+  const assigneeFilter = vtElements.filterAssignee?.value || "";
+  const keyword = (vtElements.filterKeyword?.value || "").trim().toLowerCase();
+
+  const hasFilter = Boolean(statusFilter || deptFilter || reqFilter || assigneeFilter || keyword);
+
+  const filtered = vtState.detailRows.filter((row) => {
+    if (statusFilter && row.status !== statusFilter) return false;
+    if (deptFilter && row.department !== deptFilter) return false;
+    if (reqFilter && row.requirement_status !== reqFilter) return false;
+    if (assigneeFilter && row.assignee !== assigneeFilter) return false;
+    if (keyword) {
+      const key = (row.key || "").toLowerCase();
+      const summary = (row.summary || "").toLowerCase();
+      if (!key.includes(keyword) && !summary.includes(keyword)) return false;
+    }
+    return true;
+  });
+
   vtElements.detailBody.innerHTML = "";
-  if (!version || !date) return;
-  const response = await fetch(
-    `/api/version_tracking/snapshot?version=${encodeURIComponent(version)}&date=${encodeURIComponent(date)}`
-  );
-  if (!response.ok) return;
-  const data = await response.json();
-  (data.issues_detail || []).forEach((row) => {
+  filtered.forEach((row) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><a href="${row.url || "#"}" target="_blank">${row.key || "-"}</a></td>
@@ -750,6 +796,37 @@ async function vtRefreshDetail() {
     `;
     vtElements.detailBody.appendChild(tr);
   });
+
+  if (vtElements.detailCount) {
+    const total = vtState.detailRows.length;
+    vtElements.detailCount.textContent = hasFilter
+      ? `共 ${total} 条 · 显示 ${filtered.length} 条`
+      : `共 ${total} 条`;
+  }
+}
+
+async function vtRefreshDetail() {
+  const version = vtElements.versionSelect.value;
+  const date = vtElements.dateSelect.value;
+  if (!version || !date) {
+    vtState.detailRows = [];
+    vtElements.detailBody.innerHTML = "";
+    if (vtElements.detailCount) vtElements.detailCount.textContent = "";
+    return;
+  }
+  const response = await fetch(
+    `/api/version_tracking/snapshot?version=${encodeURIComponent(version)}&date=${encodeURIComponent(date)}`
+  );
+  if (!response.ok) {
+    vtState.detailRows = [];
+    vtElements.detailBody.innerHTML = "";
+    if (vtElements.detailCount) vtElements.detailCount.textContent = "";
+    return;
+  }
+  const data = await response.json();
+  vtState.detailRows = data.issues_detail || [];
+  vtRebuildDetailFilterOptions(vtState.detailRows);
+  vtApplyDetailFilters();
 }
 
 async function vtRefreshTrend() {
@@ -844,6 +921,11 @@ vtElements.versionSelect.addEventListener("change", vtRefreshTrend);
 vtElements.daysSelect.addEventListener("change", vtRefreshTrend);
 vtElements.dateSelect.addEventListener("change", vtRefreshDetail);
 vtElements.collectBtn.addEventListener("click", vtCollect);
+vtElements.filterStatus?.addEventListener("change", vtApplyDetailFilters);
+vtElements.filterDept?.addEventListener("change", vtApplyDetailFilters);
+vtElements.filterReq?.addEventListener("change", vtApplyDetailFilters);
+vtElements.filterAssignee?.addEventListener("change", vtApplyDetailFilters);
+vtElements.filterKeyword?.addEventListener("input", vtApplyDetailFilters);
 
 window.addEventListener("load", () => {
   vtActivateTab(window.location.hash === "#trend" ? "trend" : "board");

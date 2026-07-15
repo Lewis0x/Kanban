@@ -88,3 +88,16 @@ def test_version_cockpit_trend_and_insights_requested_in_parallel():
     assert "Promise.all" in js
     assert "/api/version_tracking/insights" in js
     assert "console.warn" in js
+
+
+def test_detail_table_column_filters_present():
+    html = read_text("templates/index.html")
+    js = read_text("static/trend.js")
+    css = read_text("static/styles.css")
+
+    for fid in ("vtFilterStatus", "vtFilterDept", "vtFilterReq", "vtFilterAssignee", "vtFilterKeyword", "vtDetailCount"):
+        assert f'id="{fid}"' in html
+    assert ".detail-filters" in css
+    assert "vtApplyDetailFilters" in js
+    assert "vtRebuildDetailFilterOptions" in js
+    assert "vtState.detailRows" in js
