@@ -24,6 +24,9 @@ echo   Press Ctrl+C to stop
 echo ========================================
 echo.
 
+echo Waiting for server, browser will open automatically...
+start /b "" powershell -NoProfile -WindowStyle Hidden -Command "$u='http://127.0.0.1:5000/'; for($i=0;$i -lt 60;$i++){try{Invoke-WebRequest -UseBasicParsing -Uri $u -TimeoutSec 1 | Out-Null; Start-Process $u; break}catch{Start-Sleep -Milliseconds 500}}"
+
 set "PYTHONPATH=%ROOT%"
 ".venv\Scripts\python.exe" -m flask --app app.main run --debug
 
