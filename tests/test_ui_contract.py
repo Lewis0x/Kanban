@@ -101,3 +101,6 @@ def test_detail_table_column_filters_present():
     assert "vtApplyDetailFilters" in js
     assert "vtRebuildDetailFilterOptions" in js
     assert "vtState.detailRows" in js
+    assert 'class="multi-filter"' in html
+    assert "vtCreateMultiFilter" in js
+    assert ".multi-filter-menu" in css

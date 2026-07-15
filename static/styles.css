@@ -504,6 +504,51 @@ td {
 .detail-filters input {
   min-width: 200px;
 }
+.multi-filter {
+  position: relative;
+}
+.multi-filter-btn {
+  background: var(--bg-panel);
+  cursor: pointer;
+}
+.multi-filter-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 180px;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(20, 20, 19, 0.12);
+  padding: 6px;
+}
+.multi-filter-menu label {
+  display: block;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.multi-filter-menu label:hover {
+  background: var(--bg-hover);
+}
+.multi-filter-actions {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.multi-filter-actions button {
+  font-size: 12px;
+  padding: 2px 8px;
+  background: var(--bg-inset);
+  cursor: pointer;
+}
 .trend-detail table {
   width: 100%;
   border-collapse: collapse;

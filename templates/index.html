@@ -222,10 +222,10 @@
     <section class="trend-detail">
       <h3>当日明细 <select id="vtDateSelect"></select> <span id="vtDetailCount" class="status-text"></span></h3>
       <div class="detail-filters">
-        <select id="vtFilterStatus"><option value="">全部状态</option></select>
-        <select id="vtFilterDept"><option value="">全部部门</option></select>
-        <select id="vtFilterReq"><option value="">全部需求状态</option></select>
-        <select id="vtFilterAssignee"><option value="">全部经办人</option></select>
+        <div class="multi-filter" id="vtFilterStatus" data-label="状态"></div>
+        <div class="multi-filter" id="vtFilterDept" data-label="部门"></div>
+        <div class="multi-filter" id="vtFilterReq" data-label="需求状态"></div>
+        <div class="multi-filter" id="vtFilterAssignee" data-label="经办人"></div>
         <input id="vtFilterKeyword" placeholder="搜索 key 或摘要" />
       </div>
       <table id="vtDetailTable">

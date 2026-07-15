@@ -6,6 +6,145 @@ if (typeof Chart !== "undefined") {
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
 }
 
+// 明细表多选筛选组件：按钮 + 复选框浮层。同一时刻至多一个浮层展开；
+// 点击组件外部关闭所有浮层。全不勾选 = 不过滤该列（回到"全部"）。
+const vtMultiFilterRegistry = [];
+let vtMultiFilterDocListenerBound = false;
+
+function vtCloseAllMultiFilters(except) {
+  vtMultiFilterRegistry.forEach((instance) => {
+    if (instance !== except) instance._close();
+  });
+}
+
+function vtCreateMultiFilter(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return null;
+  const label = container.dataset.label || "";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "multi-filter-btn";
+
+  const menu = document.createElement("div");
+  menu.className = "multi-filter-menu hidden";
+
+  const actions = document.createElement("div");
+  actions.className = "multi-filter-actions";
+  const selectAllBtn = document.createElement("button");
+  selectAllBtn.type = "button";
+  selectAllBtn.textContent = "全选";
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.textContent = "清空";
+  actions.appendChild(selectAllBtn);
+  actions.appendChild(clearBtn);
+
+  const optionsArea = document.createElement("div");
+  optionsArea.className = "multi-filter-options";
+
+  menu.appendChild(actions);
+  menu.appendChild(optionsArea);
+
+  container.innerHTML = "";
+  container.appendChild(btn);
+  container.appendChild(menu);
+
+  let selected = new Set();
+  let currentValues = [];
+  let changeCallback = null;
+
+  function refreshButtonLabel() {
+    btn.textContent = selected.size > 0 ? `${label}：已选 ${selected.size}` : `${label}：全部`;
+  }
+
+  function notifyChange() {
+    refreshButtonLabel();
+    if (changeCallback) changeCallback();
+  }
+
+  function renderOptions() {
+    optionsArea.innerHTML = "";
+    currentValues.forEach((value) => {
+      const optionLabel = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = value;
+      checkbox.checked = selected.has(value);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          selected.add(value);
+        } else {
+          selected.delete(value);
+        }
+        notifyChange();
+      });
+      optionLabel.appendChild(checkbox);
+      optionLabel.appendChild(document.createTextNode(` ${value}`));
+      optionsArea.appendChild(optionLabel);
+    });
+  }
+
+  selectAllBtn.addEventListener("click", () => {
+    selected = new Set(currentValues);
+    renderOptions();
+    notifyChange();
+  });
+  clearBtn.addEventListener("click", () => {
+    selected = new Set();
+    renderOptions();
+    notifyChange();
+  });
+
+  function open() {
+    vtCloseAllMultiFilters(instance);
+    menu.classList.remove("hidden");
+  }
+  function close() {
+    menu.classList.add("hidden");
+  }
+
+  btn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (menu.classList.contains("hidden")) {
+      open();
+    } else {
+      close();
+    }
+  });
+
+  const instance = {
+    setOptions(values) {
+      const previous = selected;
+      currentValues = [...values];
+      selected = new Set([...previous].filter((v) => currentValues.includes(v)));
+      renderOptions();
+      refreshButtonLabel();
+    },
+    getSelected() {
+      return new Set(selected);
+    },
+    onChange(cb) {
+      changeCallback = cb;
+    },
+    _close: close,
+  };
+
+  vtMultiFilterRegistry.push(instance);
+
+  if (!vtMultiFilterDocListenerBound) {
+    vtMultiFilterDocListenerBound = true;
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".multi-filter")) {
+        vtCloseAllMultiFilters(null);
+      }
+    });
+  }
+
+  refreshButtonLabel();
+  return instance;
+}
+
 const vtElements = {
   tabButtons: document.querySelectorAll(".tab-btn"),
   panels: {
@@ -21,10 +160,10 @@ const vtElements = {
   dateSelect: document.getElementById("vtDateSelect"),
   detailBody: document.querySelector("#vtDetailTable tbody"),
   detailCount: document.getElementById("vtDetailCount"),
-  filterStatus: document.getElementById("vtFilterStatus"),
-  filterDept: document.getElementById("vtFilterDept"),
-  filterReq: document.getElementById("vtFilterReq"),
-  filterAssignee: document.getElementById("vtFilterAssignee"),
+  filterStatus: vtCreateMultiFilter("vtFilterStatus"),
+  filterDept: vtCreateMultiFilter("vtFilterDept"),
+  filterReq: vtCreateMultiFilter("vtFilterReq"),
+  filterAssignee: vtCreateMultiFilter("vtFilterAssignee"),
   filterKeyword: document.getElementById("vtFilterKeyword"),
   kpiTotal: document.getElementById("vtKpiTotal"),
   kpiOpen: document.getElementById("vtKpiOpen"),
@@ -738,43 +877,35 @@ function vtRenderInsightCharts(trend, insights) {
 }
 
 function vtRebuildDetailFilterOptions(rows) {
-  const fieldSelects = [
+  const fieldFilters = [
     [vtElements.filterStatus, "status"],
     [vtElements.filterDept, "department"],
     [vtElements.filterReq, "requirement_status"],
     [vtElements.filterAssignee, "assignee"],
   ];
-  fieldSelects.forEach(([select, field]) => {
-    if (!select) return;
-    const previous = select.value;
+  fieldFilters.forEach(([instance, field]) => {
+    if (!instance) return;
     const values = [...new Set(rows.map((row) => row[field]).filter((value) => value))].sort();
-    const firstOption = select.options[0];
-    select.innerHTML = "";
-    if (firstOption) select.appendChild(firstOption);
-    values.forEach((value) => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = value;
-      select.appendChild(option);
-    });
-    select.value = values.includes(previous) ? previous : "";
+    instance.setOptions(values);
   });
 }
 
 function vtApplyDetailFilters() {
-  const statusFilter = vtElements.filterStatus?.value || "";
-  const deptFilter = vtElements.filterDept?.value || "";
-  const reqFilter = vtElements.filterReq?.value || "";
-  const assigneeFilter = vtElements.filterAssignee?.value || "";
+  const statusSelected = vtElements.filterStatus?.getSelected() || new Set();
+  const deptSelected = vtElements.filterDept?.getSelected() || new Set();
+  const reqSelected = vtElements.filterReq?.getSelected() || new Set();
+  const assigneeSelected = vtElements.filterAssignee?.getSelected() || new Set();
   const keyword = (vtElements.filterKeyword?.value || "").trim().toLowerCase();
 
-  const hasFilter = Boolean(statusFilter || deptFilter || reqFilter || assigneeFilter || keyword);
+  const hasFilter = Boolean(
+    statusSelected.size || deptSelected.size || reqSelected.size || assigneeSelected.size || keyword
+  );
 
   const filtered = vtState.detailRows.filter((row) => {
-    if (statusFilter && row.status !== statusFilter) return false;
-    if (deptFilter && row.department !== deptFilter) return false;
-    if (reqFilter && row.requirement_status !== reqFilter) return false;
-    if (assigneeFilter && row.assignee !== assigneeFilter) return false;
+    if (statusSelected.size && !statusSelected.has(row.status)) return false;
+    if (deptSelected.size && !deptSelected.has(row.department)) return false;
+    if (reqSelected.size && !reqSelected.has(row.requirement_status)) return false;
+    if (assigneeSelected.size && !assigneeSelected.has(row.assignee)) return false;
     if (keyword) {
       const key = (row.key || "").toLowerCase();
       const summary = (row.summary || "").toLowerCase();
@@ -921,10 +1052,10 @@ vtElements.versionSelect.addEventListener("change", vtRefreshTrend);
 vtElements.daysSelect.addEventListener("change", vtRefreshTrend);
 vtElements.dateSelect.addEventListener("change", vtRefreshDetail);
 vtElements.collectBtn.addEventListener("click", vtCollect);
-vtElements.filterStatus?.addEventListener("change", vtApplyDetailFilters);
-vtElements.filterDept?.addEventListener("change", vtApplyDetailFilters);
-vtElements.filterReq?.addEventListener("change", vtApplyDetailFilters);
-vtElements.filterAssignee?.addEventListener("change", vtApplyDetailFilters);
+vtElements.filterStatus?.onChange(vtApplyDetailFilters);
+vtElements.filterDept?.onChange(vtApplyDetailFilters);
+vtElements.filterReq?.onChange(vtApplyDetailFilters);
+vtElements.filterAssignee?.onChange(vtApplyDetailFilters);
 vtElements.filterKeyword?.addEventListener("input", vtApplyDetailFilters);
 
 window.addEventListener("load", () => {
