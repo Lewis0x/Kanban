@@ -501,53 +501,97 @@ td {
   flex-wrap: wrap;
   margin: 8px 0;
 }
-.detail-filters input {
+/* 精确限定到关键字框：早前的 `.detail-filters input` 会连带选中浮层里的
+   checkbox（同样是 .detail-filters 的后代 input），把每个勾选框撑成 200px 宽 —
+   这是之前截图里"复选框巨大变形"的根因，不是审美问题，是选择器写宽了。 */
+#vtFilterKeyword {
   min-width: 200px;
 }
 .multi-filter {
   position: relative;
 }
 .multi-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: var(--bg-panel);
+  color: var(--ink-2);
+  font-size: 13px;
   cursor: pointer;
+}
+.multi-filter-btn::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--ink-3);
+}
+.multi-filter-btn:hover {
+  background: var(--bg-hover);
+}
+.multi-filter-btn.has-selection {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-inset);
 }
 .multi-filter-menu {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   z-index: 30;
-  min-width: 180px;
-  max-height: 260px;
+  width: 210px;
+  max-height: 280px;
   overflow-y: auto;
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(20, 20, 19, 0.12);
-  padding: 6px;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(20, 20, 19, 0.16);
+  padding: 8px;
 }
-.multi-filter-menu label {
-  display: block;
-  padding: 4px 6px;
-  border-radius: 4px;
+.multi-filter-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 5px;
   font-size: 13px;
+  color: var(--ink);
   cursor: pointer;
   white-space: nowrap;
 }
-.multi-filter-menu label:hover {
+.multi-filter-options label:hover {
   background: var(--bg-hover);
+}
+.multi-filter-options input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 .multi-filter-actions {
   display: flex;
   gap: 6px;
-  padding-bottom: 6px;
+  padding-bottom: 8px;
   margin-bottom: 6px;
   border-bottom: 1px solid var(--border);
 }
 .multi-filter-actions button {
+  flex: 1;
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 4px 0;
   background: var(--bg-inset);
+  color: var(--ink-2);
   cursor: pointer;
+}
+.multi-filter-actions button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
 }
 .trend-detail table {
   width: 100%;

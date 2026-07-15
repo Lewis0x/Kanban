@@ -56,6 +56,7 @@ function vtCreateMultiFilter(containerId) {
 
   function refreshButtonLabel() {
     btn.textContent = selected.size > 0 ? `${label}：已选 ${selected.size}` : `${label}：全部`;
+    btn.classList.toggle("has-selection", selected.size > 0);
   }
 
   function notifyChange() {
